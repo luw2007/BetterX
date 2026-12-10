@@ -15,9 +15,10 @@
     'BetterX-compact-media-only',
     'BetterX-inline-media-card',
     'BetterX-inline-media-quote',
+    'BetterX-compact-media-skip',
   ];
 
-  const COMPACT_MEDIA_CLASS_SELECTOR = '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote';
+  const COMPACT_MEDIA_CLASS_SELECTOR = '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote, .BetterX-compact-media-skip';
 
   function clearCompactMediaClasses(scope) {
     const root = scope && scope.querySelectorAll ? scope : document;
@@ -146,10 +147,24 @@
     }
   }
 
+  function isFocalDetailTweet(article) {
+    const detailStatusId = extractStatusIdFromUrl(location.pathname);
+    if (!detailStatusId) return false;
+    if (article.getAttribute('tabindex') === '-1') return true;
+    const statusId = extractStatusIdFromUrl(getStatusLink(article));
+    return Boolean(statusId && statusId === detailStatusId);
+  }
+
   function compactMediaInArticle(article) {
     if (!state.settings.compactMediaLayout || !article || !article.querySelectorAll) return;
     if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)) return;
     if (/^\/compose(?:\/|$)/.test(location.pathname)) return;
+    if (isFocalDetailTweet(article)) {
+      clearCompactMediaClasses(article);
+      article.classList.add('BetterX-compact-media-skip');
+      return;
+    }
+    article.classList.remove('BetterX-compact-media-skip');
 
     // 先计算目标 class 集合，再做差量同步：
     // 1. 兼容虚拟列表复用 article 节点，自动移除失效节点上的旧类；

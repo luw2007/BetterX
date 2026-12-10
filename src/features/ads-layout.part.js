@@ -382,11 +382,22 @@
   // X virtualizes rows using their measured heights. Each card contributes half its
   // height to the native scroll range; its content is shifted to the shorter lane.
   // Full-width timeline notices reunite the lanes without moving React-owned nodes.
+  const WATERFALL_EXCLUDED_PATH_RE = /(?:\/status\/|^\/(?:compose|notifications|explore)(?:\/|$)|^\/i\/(?:connect_people|trends)(?:\/|$)|\/(?:media|followers|following|verified_followers|followers_you_follow|subscribers|members)(?:\/|$))/i;
+  function isWaterfallExcludedRoute() {
+    if (WATERFALL_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
+    if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {
+      try {
+        if (new URLSearchParams(location.search || '').get('f') === 'user') return true;
+      } catch {}
+    }
+    return false;
+  }
+
   let waterfall = null;
   let waterfallDesktop = null;
   function syncWaterfall(primary) {
     const active = state.settings.layoutMasonry && layoutEnhancementsActive()
-      && !/(?:\/status\/|^\/compose(?:\/|$)|\/media\/?$)/.test(location.pathname);
+      && !isWaterfallExcludedRoute();
     if (active && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) return;
     if (waterfall) { waterfall.dispose(); waterfall = null; }
     if (!active) return;
@@ -536,35 +547,60 @@
       renderState(row, expanded.has(row.id));
       row.holder.after(button);
     };
+    const pendingUpdates = new Set();
+    let updateFrame = 0;
+    const flushUpdates = () => {
+      updateFrame = 0;
+      if (!pendingUpdates.size) return;
+      const batch = [...pendingUpdates];
+      pendingUpdates.clear();
+      for (const row of batch) {
+        if (rows.get(row.article) !== row) continue;
+        if (!row.article.isConnected) { forget(row.article, row); continue; }
+        update(row);
+      }
+    };
+    const scheduleUpdate = (row) => {
+      pendingUpdates.add(row);
+      if (!updateFrame) updateFrame = requestAnimationFrame(flushUpdates);
+    };
     const sizes = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const row = rows.get(entry.target);
         if (!row) continue;
         if (!entry.target.isConnected) { forget(entry.target, row); continue; }
         row.height = entry.borderBoxSize[0].blockSize;
-        update(row);
+        scheduleUpdate(row);
       }
     });
-    function forget(article, row) { sizes.unobserve(article); clearControl(row); rows.delete(article); }
+    function forget(article, row) {
+      pendingUpdates.delete(row);
+      sizes.unobserve(article);
+      clearControl(row);
+      rows.delete(article);
+    }
     function track(article, id) {
       const prev = rows.get(article), holder = article.parentElement;
       if (prev && prev.id === id && prev.holder === holder) return;
       if (prev) forget(article, prev);
       if (!id || !primary.contains(article) || !holder?.closest('[data-testid="cellInnerDiv"]')
           || holder.children.length !== 1 || article.closest('[role="dialog"]')) return;
-      rows.set(article, { holder, id, height: 0, button: null });
+      rows.set(article, { article, holder, id, height: 0, button: null });
       sizes.observe(article, { box: 'border-box' });
     }
     function resize() {
       if (limit === window.innerHeight) return;
       limit = window.innerHeight;
-      for (const row of rows.values()) update(row);
+      for (const row of rows.values()) scheduleUpdate(row);
     }
     window.addEventListener('resize', resize);
     longPostFeed = { primary, track, untrack(article) {
       const row = rows.get(article);
       if (row) forget(article, row);
     }, dispose() {
+      cancelAnimationFrame(updateFrame);
+      updateFrame = 0;
+      pendingUpdates.clear();
       sizes.disconnect(); window.removeEventListener('resize', resize);
       for (const row of rows.values()) clearControl(row);
       rows.clear(); expanded.clear();

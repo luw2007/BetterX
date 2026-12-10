@@ -322,9 +322,9 @@
         display: inline !important; max-width: none !important; overflow: visible !important;
         text-overflow: clip !important; white-space: normal !important;
       }
-      html.BetterX-compact-media-enabled article div:has(> div[style*="padding-bottom"]):has([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"], [data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]),
-      html.BetterX-compact-media-enabled article [data-testid="card.layoutLarge.media"] div:has(> div[style*="padding-bottom"]),
-      html.BetterX-compact-media-enabled article [data-testid="article-cover-image"] div:has(> div[style*="padding-bottom"]) {
+      html.BetterX-compact-media-enabled article:not([tabindex="-1"]):not(.BetterX-compact-media-skip) div:has(> div[style*="padding-bottom"]):has([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"], [data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]),
+      html.BetterX-compact-media-enabled article:not([tabindex="-1"]):not(.BetterX-compact-media-skip) [data-testid="card.layoutLarge.media"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article:not([tabindex="-1"]):not(.BetterX-compact-media-skip) [data-testid="article-cover-image"] div:has(> div[style*="padding-bottom"]) {
         max-height: 280px !important; overflow: hidden !important;
       }
       html.BetterX-compact-media-enabled article .BetterX-inline-media-box,
