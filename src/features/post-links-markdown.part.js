@@ -152,11 +152,10 @@
 
   function extractArticleReadViewMarkdown(article, seenUrls, seenPhotos) {
     const readView = article.querySelector('[data-testid="twitterArticleReadView"]');
-    if (!readView) return '';
+    if (!readView) return { title: '', markdown: '' };
     const parts = [];
     const title = (readView.querySelector('[data-testid="twitter-article-title"]')?.innerText
       || readView.querySelector('[data-testid="twitter-article-title"]')?.textContent || '').trim();
-    if (title) parts.push(`# ${title}`);
 
     const richText = readView.querySelector('[data-testid="twitterArticleRichTextView"], [data-testid="longformRichTextComponent"]');
     const addInlineImage = (img, fallbackAlt) => {
@@ -225,12 +224,12 @@
         if (fallbackText) parts.push(fallbackText);
       }
     }
-    return parts.filter(Boolean).join('\n\n');
+    return { title, markdown: parts.filter(Boolean).join('\n\n') };
   }
 
   function extractArticlePreviewCardMarkdown(article, seenPhotos) {
     const cover = getPostElements(article, '[data-testid="article-cover-image"]')[0];
-    if (!cover) return { text: '', images: [] };
+    if (!cover) return { title: '', text: '', images: [] };
     const images = [];
     cover.querySelectorAll('img[src*="pbs.twimg.com/"]').forEach((img) => {
       const src = img.currentSrc || img.src || '';
@@ -253,17 +252,16 @@
       if (raw.length > 10) break;
       cardBox = cardBox.parentElement;
     }
-    if (!cardBox) return { text: '', images };
+    if (!cardBox) return { title: '', text: '', images };
     const lines = uniqueStrings(
       (cardBox.innerText || cardBox.textContent || '')
         .split('\n')
         .map((s) => s.trim())
         .filter((s) => s && !/^(?:文章|Article|記事|아티클)$/i.test(s))
     );
-    if (!lines.length) return { text: '', images };
+    if (!lines.length) return { title: '', text: '', images };
     const [headline, ...rest] = lines;
-    const text = [`### ${headline}`, ...rest].join('\n\n');
-    return { text, images };
+    return { title: headline, text: rest.join('\n\n'), images };
   }
 
   function buildQuotedTweetMarkdown(quoteInfo) {
@@ -328,6 +326,106 @@
     return parts.join('\n\n').split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n');
   }
 
+  const METRIC_TOKEN_RE = /^(\d+(?:[.,]\d+)*(?:\s*[kKmMbB万萬亿億千])?)(?=\s|$|[^\d.,])/;
+
+  function formatMetricCount(raw) {
+    const cleaned = String(raw || '').replace(/\s+/g, '').trim();
+    if (!cleaned) return '';
+    if (/^\d[\d,]*$/.test(cleaned)) {
+      const num = Number(cleaned.replace(/,/g, ''));
+      return Number.isFinite(num) ? num.toLocaleString('en-US') : cleaned;
+    }
+    return cleaned;
+  }
+
+  function extractLeadingMetricToken(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return '';
+    const match = trimmed.match(METRIC_TOKEN_RE);
+    return match ? formatMetricCount(match[1]) : '';
+  }
+
+  function readActionMetric(actionHost, selector) {
+    if (!actionHost) return '';
+    const btn = actionHost.querySelector(selector);
+    if (!btn) return '';
+    const fromLabel = extractLeadingMetricToken(btn.getAttribute('aria-label') || '');
+    if (fromLabel) return fromLabel;
+    const transitionText = btn.querySelector('[data-testid="app-text-transition-container"]')?.textContent || '';
+    const fromTransition = extractLeadingMetricToken(transitionText);
+    if (fromTransition) return fromTransition;
+    return extractLeadingMetricToken(btn.innerText || btn.textContent || '');
+  }
+
+  function extractMetricFromGroupLabel(groupLabel, keywordPattern) {
+    if (!groupLabel) return '';
+    const re = new RegExp(`(\\d+(?:[.,]\\d+)*(?:\\s*[kKmMbB万萬亿億千])?)\\s*(?:${keywordPattern})`, 'i');
+    const match = groupLabel.match(re);
+    return match ? formatMetricCount(match[1]) : '';
+  }
+
+  function extractPostMetrics(article, statusId) {
+    const placement = findDownloadActionPlacement(article);
+    const actionHost = placement?.host || null;
+    const groupLabel = actionHost?.getAttribute?.('aria-label') || '';
+
+    let replies = readActionMetric(actionHost, '[data-testid="reply"], [data-engagement-action="reply"]');
+    let reposts = readActionMetric(actionHost, '[data-testid="retweet"], [data-testid="unretweet"], [data-engagement-action="retweet"]');
+    let likes = readActionMetric(actionHost, '[data-testid="like"], [data-testid="unlike"], [data-engagement-action="like"]');
+    let bookmarks = readActionMetric(actionHost, '[data-testid="bookmark"], [data-testid="removeBookmark"]');
+
+    let views = '';
+    const analyticsLinks = [...article.querySelectorAll('a[href*="/analytics"]')].filter((a) => (
+      (a.closest('article') === article || isArticleReadView(a))
+      && (!statusId || (a.getAttribute('href') || '').includes(`/status/${statusId}/analytics`))
+    ));
+    for (const link of analyticsLinks) {
+      views = extractLeadingMetricToken(link.getAttribute('aria-label') || '')
+        || extractLeadingMetricToken(link.innerText || link.textContent || '');
+      if (views) break;
+    }
+
+    if (!views) views = extractMetricFromGroupLabel(groupLabel, '次观看|次查看|观看|查看|次瀏覽|瀏覽|views?|件の表示|表示|조회');
+    if (!replies) replies = extractMetricFromGroupLabel(groupLabel, '条?回复|則回覆|回覆|repl(?:y|ies)|件の返信|返信|답글');
+    if (!reposts) reposts = extractMetricFromGroupLabel(groupLabel, '次转[帖贴发]|次轉[帖貼發]|转[帖贴发]|reposts?|retweets?|件のリポスト|リポスト|재게시');
+    if (!likes) likes = extractMetricFromGroupLabel(groupLabel, '次?喜欢(?:次数)?|個喜歡|喜歡|likes?|件のいいね|いいね|마음에\\s*듦');
+    if (!bookmarks) bookmarks = extractMetricFromGroupLabel(groupLabel, '次?书签|個書籤|書籤|bookmarks?|件のブックマーク|ブックマーク|북마크');
+
+    return { views, likes, replies, reposts, bookmarks };
+  }
+
+  function formatMarkdownTimestamp(timeNode, fallbackLabel) {
+    const iso = timeNode?.getAttribute?.('datetime') || '';
+    if (iso) {
+      const date = new Date(iso);
+      if (!Number.isNaN(date.getTime())) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+      return iso.slice(0, 10);
+    }
+    return String(fallbackLabel || '').trim();
+  }
+
+  function derivePostTitle(bodyMarkdown, articleTitle, articlePreviewTitle, cardLinks, fallbackAuthor) {
+    const explicit = String(articleTitle || articlePreviewTitle || '').replace(/\s+/g, ' ').trim();
+    if (explicit) return explicit;
+    if (bodyMarkdown) {
+      const firstLine = bodyMarkdown
+        .split('\n')
+        .map((line) => line.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`>#]+/g, '').replace(/\s+/g, ' ').trim())
+        .find(Boolean);
+      if (firstLine) {
+        return firstLine.length > 80 ? `${firstLine.slice(0, 80).trimEnd()}…` : firstLine;
+      }
+    }
+    if (Array.isArray(cardLinks) && cardLinks.length) {
+      const match = cardLinks[0].match(/^- \[([^\]]+)\]\(/);
+      if (match && match[1]) return match[1].replace(/\\([\[\]\\])/g, '$1').trim();
+    }
+    return fallbackAuthor ? `${fallbackAuthor} 的帖子` : 'X 帖子';
+  }
+
   function buildPostMarkdown(article) {
     const statusUrl = getStatusLink(article);
     const statusId = extractStatusIdFromUrl(statusUrl);
@@ -341,13 +439,10 @@
     const showHandle = author.username
       && author.username.toLowerCase() !== (author.displayName || '').toLowerCase()
       && author.username.replace(/^@/, '').toLowerCase() !== (author.displayName || '').toLowerCase();
-    const authorPart = `**${displayName}**${showHandle ? ` (${author.username})` : ''}`;
+    const authorLabel = `${displayName}${showHandle ? ` (${author.username})` : ''}`;
     const timeNode = [...article.querySelectorAll('time[datetime]')].find((el) => isOwnPostMetadata(article, el));
-    const dateText = timeNode?.getAttribute('datetime')
-      ? timeNode.getAttribute('datetime').slice(0, 10)
-      : (author.timeLabel || '');
-    const linkPart = statusUrl ? `[${dateText || statusUrl}](${statusUrl})` : '';
-    sections.push([authorPart, linkPart].filter(Boolean).join(' · '));
+    const publishedAt = formatMarkdownTimestamp(timeNode, author.timeLabel);
+    const metrics = extractPostMetrics(article, statusId);
 
     // 正文（排除内嵌引用帖内的 tweetText）
     const ownTextNodes = getPostElements(article, '[data-testid="tweetText"]').filter((el) => (
@@ -357,18 +452,12 @@
       .map((node) => serializeTweetNodeToMarkdown(node, seenUrls).replace(/\n{3,}/g, '\n\n').trim())
       .filter(Boolean)
       .join('\n\n');
-    if (body) sections.push(body);
 
     // X 长文 Articles（详情页全文或时间线长文预览卡片）
-    const articleReadMd = extractArticleReadViewMarkdown(article, seenUrls, seenPhotos);
-    let articlePreviewImages = [];
-    if (articleReadMd) {
-      sections.push(articleReadMd);
-    } else if (!body) {
-      const preview = extractArticlePreviewCardMarkdown(article, seenPhotos);
-      if (preview.text) sections.push(preview.text);
-      articlePreviewImages = preview.images;
-    }
+    const articleRead = extractArticleReadViewMarkdown(article, seenUrls, seenPhotos);
+    const articlePreview = !articleRead.markdown && !articleRead.title && !body
+      ? extractArticlePreviewCardMarkdown(article, seenPhotos)
+      : { title: '', text: '', images: [] };
 
     // 媒体（原图 + GIF + 视频）
     const media = collectMedia(article, statusId);
@@ -408,8 +497,28 @@
 
     // 卡片链接与卡片预览图
     const cardData = extractCardDataForMarkdown(article, seenUrls, seenPhotos, article, quoteNode);
+
+    // 标题 + 原文元信息（作者、时间、链接、互动数据）
+    const postTitle = derivePostTitle(body, articleRead.title, articlePreview.title, cardData.links, displayName);
+    if (postTitle) sections.push(`# ${postTitle}`);
+
+    const metaLines = [`- **作者**：${authorLabel}`];
+    if (publishedAt) metaLines.push(`- **时间**：${publishedAt}`);
+    if (statusUrl) metaLines.push(`- **链接**：${statusUrl}`);
+    const statParts = [];
+    if (metrics.views) statParts.push(`阅读 ${metrics.views}`);
+    if (metrics.likes) statParts.push(`点赞 ${metrics.likes}`);
+    if (metrics.replies) statParts.push(`回复 ${metrics.replies}`);
+    if (metrics.reposts) statParts.push(`转发 ${metrics.reposts}`);
+    if (metrics.bookmarks) statParts.push(`收藏 ${metrics.bookmarks}`);
+    if (statParts.length) metaLines.push(`- **数据**：${statParts.join(' · ')}`);
+    sections.push(metaLines.join('\n'));
+
+    if (body) sections.push(body);
+    if (articleRead.markdown) sections.push(articleRead.markdown);
+    else if (articlePreview.text) sections.push(articlePreview.text);
     if (cardData.links.length) sections.push(cardData.links.join('\n'));
-    const allMediaLines = [...articlePreviewImages, ...mediaLines, ...cardData.images];
+    const allMediaLines = [...articlePreview.images, ...mediaLines, ...cardData.images];
     if (allMediaLines.length) sections.push(allMediaLines.join('\n'));
 
     // 引用帖

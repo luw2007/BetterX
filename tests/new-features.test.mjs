@@ -9,7 +9,8 @@ function createHarness(extra = {}) {
     normalizeTcoKey, registerPostShortUrl, harvestShortUrlsFromObject, harvestShortUrlsFromCard,
     toAbsoluteXUrl, looksLikeTweetUrlText,
     registerMenuCommands, refreshMenuCommands, toggleMenuSetting,
-    isWaterfallExcludedRoute, isInlineWhoToFollowExcludedRoute, buildLayoutCss
+    isWaterfallExcludedRoute, isInlineWhoToFollowExcludedRoute, buildLayoutCss,
+    formatMetricCount, extractLeadingMetricToken, extractMetricFromGroupLabel, derivePostTitle
   `, 'persistSettings = async () => {};', {
     GM_registerMenuCommand(title, handler) {
       const id = ++nextMenuId;
@@ -176,6 +177,22 @@ function createHarness(extra = {}) {
   assert.match(css, /@media \(min-width: 500px\)/, 'Desktop leftbar width must be guarded for mobile viewports');
   assert.doesNotMatch(css, /translate\(200px,\s*200px\)/, 'Hidden drawers must not translate off-screen and cause horizontal overflow');
   assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
+}
+
+// 5. Markdown metadata helpers: metric token parsing & title derivation
+{
+  const { api } = createHarness();
+  assert.equal(api.formatMetricCount('1174'), '1,174');
+  assert.equal(api.formatMetricCount('0'), '0');
+  assert.equal(api.formatMetricCount('1.2万'), '1.2万');
+  assert.equal(api.extractLeadingMetricToken('13 回复。回复'), '13');
+  assert.equal(api.extractLeadingMetricToken('1174 次查看。查看帖子分析'), '1,174');
+  assert.equal(api.extractLeadingMetricToken('书签'), '');
+  assert.equal(api.extractMetricFromGroupLabel('13 回复、2 次转帖、17 喜欢、10 书签、1174 次观看', '次观看|观看|views?'), '1,174');
+  assert.equal(api.derivePostTitle('First line with [docs](https://docs.example.org)\nSecond line', '', '', [], 'Alice'), 'First line with docs');
+  assert.equal(api.derivePostTitle('', 'Explicit Article Title', '', [], 'Alice'), 'Explicit Article Title');
+  assert.equal(api.derivePostTitle('', '', '', ['- [Docs Portal](https://portal.example.org)'], 'Alice'), 'Docs Portal');
+  assert.equal(api.derivePostTitle('', '', '', [], 'Alice'), 'Alice 的帖子');
 }
 
 console.log('New feature unit regressions passed: short links, menu commands, route guards and responsive layout CSS.');

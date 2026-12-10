@@ -49,7 +49,7 @@
       const host = document.createElement('div');
       host.innerHTML = `
         <article id="std-post" data-testid="tweet">
-          <div data-testid="User-Name"><span>Alice</span><span>@alice</span></div>
+          <div data-testid="User-Name"><a href="/alice"><span>Elena Chen</span></a><span>@alice</span></div>
           <a href="/alice/status/920001"><time datetime="2026-12-10T02:00:00Z">2h</time></a>
           <div data-testid="tweetText">Check <a href="https://t.co/mdlink1">docs.example.org/g…</a></div>
           <div data-testid="tweetPhoto"><img alt="Architecture diagram" src="https://pbs.twimg.com/media/MdImgOne?format=jpg&amp;name=small"></div>
@@ -60,7 +60,13 @@
             <a href="/bob/status/920002"><time datetime="2026-12-09T02:00:00Z">1d</time></a>
             <div data-testid="tweetText">Quoted body text</div>
           </div>
-          <div role="group"><button data-testid="reply" type="button">1</button><button data-testid="like" type="button">2</button></div>
+          <div role="group" aria-label="42 回复、8 次转帖、128 喜欢、2345 次观看">
+            <button data-testid="reply" type="button" aria-label="42 回复。回复">42</button>
+            <button data-testid="retweet" type="button" aria-label="8 次转帖。转帖">8</button>
+            <button data-testid="like" type="button" aria-label="128 喜欢次数。喜欢">128</button>
+            <a href="/alice/status/920001/analytics" aria-label="2345 次查看。查看帖子分析">2,345</a>
+            <button data-testid="bookmark" type="button" aria-label="书签"></button>
+          </div>
         </article>
         <article id="x-article-post" data-testid="tweet" tabindex="-1">
           <div data-testid="User-Name"><span>Serva</span><span>@servasyy_ai</span></div>
@@ -68,7 +74,7 @@
           <article data-testid="twitterArticleReadView" role="article">
             <a href="/servasyy_ai/article/920010/media/1"><div data-testid="article-cover-image"><img src="https://pbs.twimg.com/media/ArtCover?format=jpg&amp;name=large"></div></a>
             <div data-testid="twitter-article-title">Deep Guide to AI Plans</div>
-            <a href="/servasyy_ai/status/920010/analytics">719</a>
+            <a href="/servasyy_ai/status/920010/analytics" aria-label="1174 次查看。查看帖子分析">1,174</a>
             <div data-testid="twitterArticleRichTextView">
               <div data-block="true" class="longform-unstyled">Opening paragraph with <a href="//flow.google.com">flow.google.com</a>.</div>
               <h2 data-block="true" class="longform-header-two">Section One</h2>
@@ -76,7 +82,12 @@
               <blockquote data-block="true" class="longform-blockquote">Important takeaway</blockquote>
             </div>
           </article>
-          <div role="group"><button data-testid="reply" type="button">1</button><button data-testid="like" type="button">2</button></div>
+          <div role="group" aria-label="13 回复、2 次转帖、17 喜欢、10 书签、1174 次观看">
+            <button data-testid="reply" type="button" aria-label="13 回复。回复">13</button>
+            <button data-testid="retweet" type="button" aria-label="2 次转帖。转帖">2</button>
+            <button data-testid="like" type="button" aria-label="17 喜欢次数。喜欢">17</button>
+            <button data-testid="bookmark" type="button" aria-label="10 书签。加入书签">10</button>
+          </div>
         </article>
         <article id="x-article-preview" data-testid="tweet">
           <div data-testid="User-Name"><span>Serva</span><span>@servasyy_ai</span></div>
@@ -85,7 +96,7 @@
             <div data-testid="article-cover-image"><img src="https://pbs.twimg.com/media/ArtPrev?format=jpg&amp;name=large"></div>
             <div><span>文章</span><div>Preview Headline Here</div><div>First line of the article excerpt.</div></div>
           </div>
-          <div role="group"><button data-testid="reply" type="button">1</button><button data-testid="like" type="button">2</button></div>
+          <div role="group"><button data-testid="reply" type="button" aria-label="3 回复。回复">3</button><button data-testid="like" type="button" aria-label="9 喜欢次数。喜欢">9</button></div>
         </article>
       `;
       document.body.appendChild(host);
@@ -105,6 +116,11 @@
 
         const stdMd = api.buildPostMarkdown(std);
         assert(!stdMd.includes('t.co/'), 'Standard post Markdown still contains t.co short URL: ' + stdMd);
+        assert(stdMd.startsWith('# Check https://docs.example.org/guide'), 'Missing H1 title on standard post: ' + stdMd);
+        assert(stdMd.includes('- **作者**：Elena Chen (@alice)'), 'Missing author metadata: ' + stdMd);
+        assert(stdMd.includes('- **链接**：') && stdMd.includes('/alice/status/920001'), 'Missing original link metadata');
+        assert(stdMd.includes('- **数据**：阅读 2,345 · 点赞 128 · 回复 42 · 转发 8'), 'Missing engagement metrics on standard post: ' + stdMd);
+        assert(!stdMd.includes('收藏'), 'Timeline bookmark button without count must not emit fake bookmark metric');
         assert(stdMd.includes('[https://docs.example.org/guide](https://docs.example.org/guide)'), 'Missing expanded body link');
         assert(stdMd.includes('![Architecture diagram](https://pbs.twimg.com/media/MdImgOne?format=jpg&name=orig)'), 'Missing upgraded photo 1 with alt');
         assert(stdMd.includes('![image-2](https://pbs.twimg.com/media/MdImgTwo?format=jpg&name=orig)'), 'Missing upgraded photo 2');
@@ -115,7 +131,9 @@
         const readView = artPost.querySelector('[data-testid="twitterArticleReadView"]');
         assert(!readView.querySelector('.BetterX-copy-md-controls'), 'Copy button must not inject inside twitterArticleReadView');
         const artMd = api.buildPostMarkdown(artPost);
-        assert(artMd.includes('# Deep Guide to AI Plans'), 'Missing X Article H1 title: ' + artMd);
+        assert(artMd.startsWith('# Deep Guide to AI Plans\n'), 'X Article H1 title should be at top: ' + artMd);
+        assert(artMd.split('# Deep Guide to AI Plans').length === 2, 'X Article H1 title was duplicated');
+        assert(artMd.includes('- **数据**：阅读 1,174 · 点赞 17 · 回复 13 · 转发 2 · 收藏 10'), 'Missing X Article engagement metrics: ' + artMd);
         assert(artMd.includes('## Section One'), 'Missing X Article H2 heading');
         assert(artMd.includes('[flow.google.com](https://flow.google.com/)'), 'Protocol-relative link was not normalized to https://: ' + artMd);
         assert(!artMd.includes('https://x.com//flow.google.com'), 'Broken x.com// protocol-relative URL');
@@ -126,7 +144,8 @@
         assert(artMd.includes('> Important takeaway'), 'Missing article blockquote');
 
         const prevMd = api.buildPostMarkdown(host.querySelector('#x-article-preview'));
-        assert(prevMd.includes('### Preview Headline Here') && prevMd.includes('First line of the article excerpt.'), 'Missing timeline Article preview text');
+        assert(prevMd.startsWith('# Preview Headline Here\n') && prevMd.includes('First line of the article excerpt.'), 'Missing timeline Article preview title/excerpt: ' + prevMd);
+        assert(prevMd.includes('- **数据**：点赞 9 · 回复 3'), 'Missing preview card engagement metrics: ' + prevMd);
         assert(prevMd.includes('ArtPrev') && prevMd.includes('name=orig'), 'Missing timeline Article preview cover image');
         return { standardMd: true, articleReadViewMd: true, articlePreviewMd: true };
       } finally {
