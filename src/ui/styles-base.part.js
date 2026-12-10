@@ -282,7 +282,9 @@
       .BetterX-dl-btn .BetterX-download-icon { width: 19px; height: 19px; }
       .BetterX-dl-cancel { min-width: 24px; width: 24px; padding: 0; color: rgb(244,33,46); font-size: 17px; }
       .BetterX-dl-cancel:hover { background: rgba(244,33,46,.12); }
-      .BetterX-download-controls.in-group { align-self: center; }
+      .BetterX-download-controls.in-group { align-self: center; height: 20px; overflow: visible; }
+      .BetterX-download-controls.in-group .BetterX-dl-btn,
+      .BetterX-download-controls.in-group .BetterX-dl-cancel { margin: -7px 0; }
       .BetterX-download-controls.guest-actions { min-width: 0; flex: 1 1 0%; align-self: center; }
       .BetterX-download-controls.guest-actions .BetterX-dl-btn,
       .BetterX-download-controls.guest-actions .BetterX-dl-cancel { transform: none !important; animation: none !important; }
@@ -296,7 +298,8 @@
       .BetterX-copy-md-controls {
         display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
       }
-      .BetterX-copy-md-controls.in-group { align-self: center; }
+      .BetterX-copy-md-controls.in-group { align-self: center; height: 20px; overflow: visible; }
+      .BetterX-copy-md-controls.in-group .BetterX-copy-md-btn { margin: -7px 0; }
       .BetterX-copy-md-controls.guest-actions { min-width: 0; flex: 1 1 0%; align-self: center; }
       .BetterX-copy-md-btn {
         display: inline-flex; align-items: center; justify-content: center;
@@ -319,9 +322,7 @@
         display: inline !important; max-width: none !important; overflow: visible !important;
         text-overflow: clip !important; white-space: normal !important;
       }
-      html.BetterX-compact-media-enabled article [data-testid="tweetPhoto"] div:has(> div[style*="padding-bottom"]),
-      html.BetterX-compact-media-enabled article [data-testid="videoComponent"] div:has(> div[style*="padding-bottom"]),
-      html.BetterX-compact-media-enabled article [data-testid="videoPlayer"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article div:has(> div[style*="padding-bottom"]):has([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"], [data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]),
       html.BetterX-compact-media-enabled article [data-testid="card.layoutLarge.media"] div:has(> div[style*="padding-bottom"]),
       html.BetterX-compact-media-enabled article [data-testid="article-cover-image"] div:has(> div[style*="padding-bottom"]) {
         max-height: 280px !important; overflow: hidden !important;

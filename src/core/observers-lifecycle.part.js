@@ -115,7 +115,7 @@
       const immediateAdultRoots = new Set();
       const immediateAdultTargets = new Set();
       const immediateCompactRoots = new Set();
-      const compactActive = Boolean(state.settings.compactMediaLayout);
+      const immediateLayoutActive = Boolean(state.settings.compactMediaLayout || state.settings.hideReposts);
       for (const mutation of mutations) {
         const mutationElement = mutation.target instanceof HTMLElement
           ? mutation.target
@@ -186,10 +186,10 @@
           if (dismissWidgetsActive()) sweepDismissWidgets(node);
           harvestFollowingControlsFromRoot(node);
           pendingRoots.add(node);
-          if (compactActive && !isBetterXAuthorLinksNode(node)) immediateCompactRoots.add(node);
+          if (immediateLayoutActive && !isBetterXAuthorLinksNode(node)) immediateCompactRoots.add(node);
           if (adultSpamFilteringEnabled()) immediateAdultRoots.add(node);
         }
-        if (compactActive && mutation.addedNodes.length && mutation.target instanceof HTMLElement
+        if (immediateLayoutActive && mutation.addedNodes.length && mutation.target instanceof HTMLElement
             && !isBetterXAuthorLinksNode(mutation.target)) {
           immediateCompactRoots.add(mutation.target);
         }
@@ -203,10 +203,13 @@
         }
       }
       if (immediateCompactRoots.size) {
-        // 在首帧绘制与 X 虚拟列表测量之前同步完成图文混排标记，避免 100ms 后批量塌陷高度引发滚动回跳。
+        // 在首帧绘制与 X 虚拟列表测量之前同步完成图文混排与转帖隐藏，避免 100ms 后批量塌陷高度引发滚动回跳。
         const immediateCompactArticles = new Set();
         collectArticlesFromMutationRoots(immediateCompactRoots, immediateCompactArticles, true);
-        for (const article of immediateCompactArticles) compactMediaInArticle(article);
+        for (const article of immediateCompactArticles) {
+          if (state.settings.hideReposts) updateRepostHiding(article);
+          if (state.settings.compactMediaLayout) compactMediaInArticle(article);
+        }
       }
       const immediateAdultArticles = new Set();
       collectArticlesFromMutationRoots(immediateAdultRoots, immediateAdultArticles, true);
