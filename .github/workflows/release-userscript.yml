@@ -1,0 +1,57 @@
+name: Release Userscript
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - '.github/workflows/release-userscript.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-userscript
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify build and unit tests
+        run: npm run check
+
+      - name: Build release userscript and meta
+        run: |
+          node scripts/build.mjs --release-dir dist --build-number "${GITHUB_RUN_NUMBER}"
+          node --check dist/betterx.user.js
+          VERSION="$(grep -m1 '^// @version' dist/betterx.meta.js | awk '{print $3}')"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          test -n "${VERSION}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${VERSION}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/betterx.user.js dist/betterx.meta.js --clobber
+            gh release edit "${TAG}" --latest --title "BetterX ${TAG}"
+          else
+            gh release create "${TAG}" dist/betterx.user.js dist/betterx.meta.js \
+              --target "${GITHUB_SHA}" \
+              --latest \
+              --title "BetterX ${TAG}" \
+              --notes "Automated build from commit ${GITHUB_SHA}."
+          fi

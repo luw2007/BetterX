@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const layoutSource = await readFile(new URL('../src/features/ads-layout.part.js', import.meta.url), 'utf8');
+const layoutSource = (await Promise.all([
+  '../src/features/ads-filter.part.js',
+  '../src/features/ads-layout.part.js',
+].map((part) => readFile(new URL(part, import.meta.url), 'utf8')))).join('');
 const observerSource = await readFile(new URL('../src/core/observers-lifecycle.part.js', import.meta.url), 'utf8');
 const start = layoutSource.indexOf('  function getLayoutScopeElements');
 const end = layoutSource.indexOf('  function applyLayoutDomCleanup');

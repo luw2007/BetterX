@@ -31,7 +31,11 @@
     applyDismissWidgetHiding();
     applyAdultSpamFiltering();
     applyMediaDownload();
+    applyPostShortLinks();
+    injectCopyMarkdownButtons(document);
     applyMediaGridLayout();
+    applyCompactMediaLayout();
+    refreshMenuCommands();
     applyAgeBypass();
     applyLayoutEnhancements();
     maybeShowAgeBypassEnableNotice();
@@ -47,11 +51,11 @@
       maybeShowPostLimitWarning();
     }, 600);
 
-    const throttledReposition = throttle(repositionBadge, 500);
+    const settlePanelPlacement = debounce(repositionBadge, 80);
     const throttledLayoutResize = throttle(applyLayoutEnhancements, 250);
     // 徽标只需跟随浮动发帖按钮的大致位置；限制到约 12 FPS，避免移动端滚动时逐帧强制布局。
     const handleMobileBadgeViewportChange = throttle(scheduleMobileBadgeSync, 80);
-    window.addEventListener('resize', throttledReposition);
+    window.addEventListener('resize', settlePanelPlacement);
     window.addEventListener('resize', throttledLayoutResize);
     window.addEventListener('scroll', handleMobileBadgeViewportChange, { passive: true });
     document.addEventListener('scroll', handleMobileBadgeViewportChange, { passive: true, capture: true });
@@ -67,7 +71,7 @@
         });
       } catch (err) {}
     }
-    debugLog('v4.4.0 started');
+    debugLog('v4.4.1 started');
   }
 
   function waitForPageReady() {

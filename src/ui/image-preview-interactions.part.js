@@ -393,7 +393,7 @@
     }
 
     if (state.panelOpen && !target.closest('#BetterX-root') && !target.closest('#BetterX-image-preview')) {
-      togglePanel(false);
+      togglePanel(false, false);
     }
 
     const anchor = target.closest('a[href*="/status/"]');
@@ -413,8 +413,8 @@
   }
 
   function handleKeydown(e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'x' || e.key === 'X')) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyX' || e.key === 'x' || e.key === 'X')) {
       e.preventDefault();
-      togglePanel();
+      if (!e.repeat) togglePanel();
     }
   }

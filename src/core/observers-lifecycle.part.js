@@ -19,6 +19,24 @@
     });
   }
 
+  function collectArticlesFromMutationRoots(roots, articles, includeNested = true) {
+    const scannedRoots = new Set();
+    for (const root of roots) {
+      if (!root || !root.isConnected || root.closest('#BetterX-root')) continue;
+      const article = root.closest('article');
+      if (article) {
+        articles.add(article);
+        if (!includeNested || !root.childElementCount) continue;
+      }
+      if (scannedRoots.has(root)) continue;
+      let ancestor = root.parentElement;
+      while (ancestor && !scannedRoots.has(ancestor)) ancestor = ancestor.parentElement;
+      if (ancestor) continue;
+      scannedRoots.add(root);
+      root.querySelectorAll('article').forEach((item) => articles.add(item));
+    }
+  }
+
   function startObserver() {
     if (state.observer) state.observer.disconnect();
     if (state.observerCleanup) state.observerCleanup();
@@ -35,25 +53,16 @@
       pendingRoots.clear();
       pendingDismissRoots.clear();
     };
-    const collectArticlesFromRoot = (root, articles, includeNested = true) => {
-      if (!root || !root.isConnected || root.closest('#BetterX-root')) return;
-      const parentArticle = root.closest('article');
-      if (parentArticle) {
-        articles.add(parentArticle);
-        if (!includeNested) return;
-      }
-      if (root.childElementCount) root.querySelectorAll('article').forEach((article) => articles.add(article));
-    };
     const flushPendingRoots = () => {
       if (dismissWidgetsActive()) {
         for (const root of pendingDismissRoots) if (root.isConnected) sweepDismissWidgets(root);
       }
       pendingDismissRoots.clear();
       const articles = new Set();
+      collectArticlesFromMutationRoots(pendingRoots, articles);
       let layoutNeedsFullRefresh = false;
       const deferAutoExpand = state.settings.autoExpandPostText && isPageScrollBusy();
       for (const root of pendingRoots) {
-        collectArticlesFromRoot(root, articles);
         if (layoutEnhancementsActive()) {
           applyLayoutDomCleanup(root);
           if (layoutRootAffectsStructure(root)) layoutNeedsFullRefresh = true;
@@ -61,10 +70,13 @@
       }
       pendingRoots.clear();
       for (const article of articles) {
+        if (state.settings.expandPostShortLinks) expandPostShortLinksInArticle(article);
         captureArticle(article);
         if (state.settings.hideReposts) updateRepostHiding(article);
         if (state.settings.mediaDownload) injectDownloadButtons(article, false);
+        injectCopyMarkdownButtons(article, false);
         if (state.settings.restoreMediaGrid) applyMediaGridLayout(article);
+        if (state.settings.compactMediaLayout) compactMediaInArticle(article);
         if (state.settings.bypassAgeRestriction) revealAgeRestricted(article);
         // 向下滚动时 X 通过虚拟列表异步插入帖子；这里是首屏 scanArticles 之外的增量入口。
         if (state.settings.autoExpandPostText && !deferAutoExpand) expandPostShowMore(article);
@@ -73,6 +85,7 @@
       if (deferAutoExpand) schedulePostShowMoreExpansion();
       if (adultSpamFilteringEnabled()) throttledAdultSpamCount();
       if (layoutNeedsFullRefresh) throttledLayoutRefresh();
+      if (articles.size && state.settings.layoutMasonry && !waterfall?.list.isConnected) syncWaterfall();
     };
     // 固定本批次的截止时间；持续 mutation 不得反复重置计时，导致帖子离场前仍未抓取。
     const flushAddedRoots = () => {
@@ -86,7 +99,7 @@
     const isBetterXAuthorLinksNode = (node) => Boolean(
       node && (
         node.id === 'BetterX-root'
-        || node.closest?.('#BetterX-root, .BetterX-author-links, .BetterX-download-controls')
+        || node.closest?.('#BetterX-root, .BetterX-author-links, .BetterX-download-controls, .BetterX-copy-md-controls')
       )
     );
     const nodeAffectsAuthorLinks = (node) => Boolean(
@@ -99,11 +112,13 @@
     };
     state.observer = new MutationObserver((mutations) => {
       let hadRemoval = false;
-      const immediateAdultArticles = new Set();
+      const immediateAdultRoots = new Set();
+      const immediateAdultTargets = new Set();
       for (const mutation of mutations) {
         const mutationElement = mutation.target instanceof HTMLElement
           ? mutation.target
           : mutation.target && mutation.target.parentElement;
+        if (mutationElement?.closest('#BetterX-root')) continue;
         if (state.settings.restoreMediaGrid && mutation.type === 'childList'
             && mutationElement?.matches('[data-testid="ScrollSnap-List"]')) pendingRoots.add(mutationElement);
         if (state.settings.hideReposts && mutation.removedNodes?.length
@@ -169,17 +184,20 @@
           if (dismissWidgetsActive()) sweepDismissWidgets(node);
           harvestFollowingControlsFromRoot(node);
           pendingRoots.add(node);
-          if (adultSpamFilteringEnabled()) collectArticlesFromRoot(node, immediateAdultArticles);
+          if (adultSpamFilteringEnabled()) immediateAdultRoots.add(node);
         }
         if (adultSpamFilteringEnabled() && mutation.addedNodes.length && mutation.target instanceof HTMLElement) {
           // 正文可能以 Text 节点分步补入；同时检查 mutation.target，确保内容补全后仍能在本帧重判。
-          collectArticlesFromRoot(mutation.target, immediateAdultArticles, false);
+          immediateAdultTargets.add(mutation.target);
         }
         if (mutation.removedNodes && mutation.removedNodes.length) {
           hadRemoval = true;
           for (const node of mutation.removedNodes) unobserveArticleViews(node);
         }
       }
+      const immediateAdultArticles = new Set();
+      collectArticlesFromMutationRoots(immediateAdultRoots, immediateAdultArticles, true);
+      collectArticlesFromMutationRoots(immediateAdultTargets, immediateAdultArticles, false);
       if (immediateAdultArticles.size) {
         // MutationObserver 在浏览器绘制前执行；立即过滤可避免新黄推先闪现 100ms 再消失。
         // 用户正在滚动时不读取锚点、更不主动改写 scrollY；让触控惯性与 X 虚拟列表保持主导。

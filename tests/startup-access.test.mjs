@@ -4,7 +4,7 @@ import { loadUserscript } from './helpers/userscript-harness.mjs';
 
 for (const path of [
   '../src/main.part.js',
-  '../更好的X（BetterX）v4.4.0.js',
+  '../更好的X（BetterX）v4.4.1.js',
 ]) {
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
   const bootStart = source.indexOf('async function boot()');
@@ -25,7 +25,7 @@ for (const path of [
   assert.match(boot, /try \{ installStyles\(\); \} catch/, `${path} 样式注入失败不应阻止 UI 创建`);
 }
 
-const storageSource = await readFile(new URL('../src/core/storage-posts.part.js', import.meta.url), 'utf8');
+const storageSource = await readFile(new URL('../src/core/storage-db.part.js', import.meta.url), 'utf8');
 assert.match(storageSource, /request\.onblocked\s*=/, 'IndexedDB upgrade blocking must be handled');
 assert.match(storageSource, /db\.onversionchange\s*=/, 'old tabs must release IndexedDB connections on upgrade');
 assert.match(storageSource, /DB_OPEN_BLOCKED/, 'blocked database startup must leave the pending state');

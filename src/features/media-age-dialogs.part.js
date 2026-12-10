@@ -290,14 +290,19 @@
     if (timeoutMs > 0) xvToastTimer = setTimeout(() => t.classList.remove('show'), timeoutMs);
   }
 
+  let choiceReturnFocus = null;
   function closeBetterXDialog() {
     const dialog = document.getElementById('BetterX-choice-dialog');
-    if (dialog) dialog.remove();
+    if (!dialog) return;
+    dialog.remove();
+    if (choiceReturnFocus?.isConnected) choiceReturnFocus.focus({ preventScroll: true });
+    choiceReturnFocus = null;
   }
 
   function showBetterXDialog(options) {
     if (!state.rootEl) return;
     closeBetterXDialog();
+    choiceReturnFocus = document.activeElement;
     const overlay = document.createElement('div');
     overlay.id = 'BetterX-choice-dialog';
     overlay.className = 'BetterX-dialog-overlay';
@@ -347,8 +352,24 @@
       closeBetterXDialog();
       if (typeof options.onTertiary === 'function') options.onTertiary();
     });
+    overlay.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        const cancel = !closeIcon.hidden ? closeIcon : options.primaryText === '取消' ? primary
+          : !secondary.hidden && (!options.secondaryText || options.secondaryText === '取消') ? secondary : null;
+        if (!cancel) return;
+        event.preventDefault(); event.stopPropagation(); cancel.click();
+      } else if (event.key === 'Tab') {
+        const controls = [...overlay.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]')]
+          .filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (first && ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last))) {
+          event.preventDefault(); (event.shiftKey ? last : first).focus();
+        }
+      }
+    });
     state.rootEl.appendChild(overlay);
-    setTimeout(() => primary.focus(), 0);
+    setTimeout(() => { if (overlay.isConnected) primary.focus({ preventScroll: true }); }, 0);
   }
 
   const SENSITIVE_CONTENT_SETTINGS_URL = 'https://x.com/settings/content_you_see';
@@ -536,7 +557,7 @@
   function buildFirefoxCompatibilityDiagnostic() {
     const diagnostic = {
       generatedAt: new Date().toISOString(),
-      scriptVersion: (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '4.4.0',
+      scriptVersion: (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '4.4.1',
       userscriptManager: USERSCRIPT_MANAGER || 'unknown',
       userAgent: navigator.userAgent || '',
       page: `${location.origin || ''}${location.pathname || ''}`,
@@ -592,22 +613,95 @@
     }
   }
 
+  const MENU_TRACKED_SETTINGS = new Set([
+    'layoutEnabled', 'layoutMasonry', 'compactMediaLayout', 'foldLongPosts',
+    'expandPostShortLinks', 'hideAds', 'hideAdultSpam', 'mediaDownload', 'hideAppBadge',
+  ]);
+  let registeredMenuCommandIds = [];
+  let menuCommandsRegisteredOnce = false;
+
+  function toggleMenuSetting(key, label, extraWhenEnabled = null) {
+    const next = !state.settings[key];
+    const patch = { [key]: next, ...(next && extraWhenEnabled ? extraWhenEnabled : {}) };
+    setSettingsPartial(patch);
+    if (state.rootEl) {
+      showToast(`${uiText(next ? '已开启：' : '已关闭：')}${uiText(label)}`);
+    }
+  }
+
+  function formatMenuToggleLabel(label, enabled) {
+    const text = uiText(label);
+    if (typeof GM_unregisterMenuCommand !== 'function') return text;
+    return `${enabled ? '[✓]' : '[ ]'} ${text}`;
+  }
+
   function registerMenuCommands() {
     if (typeof GM_registerMenuCommand !== 'function') return;
+    const canRefresh = typeof GM_unregisterMenuCommand === 'function';
+    if (!canRefresh && menuCommandsRegisteredOnce) return;
+    if (canRefresh && registeredMenuCommandIds.length) {
+      for (const id of registeredMenuCommandIds) {
+        try { GM_unregisterMenuCommand(id); } catch {}
+      }
+      registeredMenuCommandIds = [];
+    }
+    const addCommand = (title, handler) => {
+      const id = GM_registerMenuCommand(title, handler);
+      if (canRefresh && id !== undefined && id !== null) registeredMenuCommandIds.push(id);
+    };
     try {
-      GM_registerMenuCommand(uiText('BetterX：显示 / 隐藏应用徽标'), toggleAppBadgeFromMenu);
+      addCommand(uiText('BetterX：打开 / 关闭面板 (Alt+X)'), () => {
+        if (state.rootEl) togglePanel();
+      });
+      addCommand(uiText('BetterX：打开设置'), () => {
+        if (!state.rootEl) return;
+        togglePanel(true);
+        setPanelView('settings');
+      });
+      addCommand(formatMenuToggleLabel('界面简化与宽屏', !!state.settings.layoutEnabled), () => {
+        toggleMenuSetting('layoutEnabled', '界面简化与宽屏');
+      });
+      addCommand(formatMenuToggleLabel('双栏瀑布流', !!(state.settings.layoutEnabled && state.settings.layoutMasonry)), () => {
+        toggleMenuSetting('layoutMasonry', '双栏瀑布流', { layoutEnabled: true });
+      });
+      addCommand(formatMenuToggleLabel('图文混排（紧凑图片）', !!state.settings.compactMediaLayout), () => {
+        toggleMenuSetting('compactMediaLayout', '图文混排（紧凑图片）');
+      });
+      addCommand(formatMenuToggleLabel('折叠超过一屏的帖子', !!(state.settings.layoutEnabled && state.settings.foldLongPosts)), () => {
+        toggleMenuSetting('foldLongPosts', '折叠超过一屏的帖子', { layoutEnabled: true });
+      });
+      addCommand(formatMenuToggleLabel('展开帖子短链并完整显示链接', !!state.settings.expandPostShortLinks), () => {
+        toggleMenuSetting('expandPostShortLinks', '展开帖子短链并完整显示链接');
+      });
+      addCommand(formatMenuToggleLabel('关闭广告（含“订阅 Premium”）', !!state.settings.hideAds), () => {
+        toggleMenuSetting('hideAds', '关闭广告（含“订阅 Premium”）');
+      });
+      addCommand(formatMenuToggleLabel('隐藏黄推 / 成人引流机器人', !!state.settings.hideAdultSpam), () => {
+        toggleMenuSetting('hideAdultSpam', '隐藏黄推 / 成人引流机器人');
+      });
+      addCommand(formatMenuToggleLabel('一键下载图片 / 视频 / GIF', !!state.settings.mediaDownload), () => {
+        toggleMenuSetting('mediaDownload', '一键下载图片 / 视频 / GIF');
+      });
+      addCommand(formatMenuToggleLabel('BetterX：显示 / 隐藏应用徽标', !state.settings.hideAppBadge), toggleAppBadgeFromMenu);
       if (IS_FIREFOX) {
-        GM_registerMenuCommand(uiText('BetterX：强制开启 Firefox 兼容模式并刷新'), () => {
+        addCommand(uiText('BetterX：强制开启 Firefox 兼容模式并刷新'), () => {
           switchFirefoxCompatibilityFromMenu(true);
         });
-        GM_registerMenuCommand(uiText('BetterX：恢复 Firefox 完整模式并刷新'), () => {
+        addCommand(uiText('BetterX：恢复 Firefox 完整模式并刷新'), () => {
           switchFirefoxCompatibilityFromMenu(false);
         });
-        GM_registerMenuCommand(uiText('BetterX：导出 Firefox 兼容诊断'), downloadFirefoxCompatibilityDiagnostic);
+        addCommand(uiText('BetterX：导出 Firefox 兼容诊断'), downloadFirefoxCompatibilityDiagnostic);
       }
+      menuCommandsRegisteredOnce = true;
     } catch (err) {
       console.error('[BetterX] register menu commands failed:', err);
     }
+  }
+
+  function refreshMenuCommands(changedKeys = null) {
+    if (typeof GM_unregisterMenuCommand !== 'function') return;
+    if (changedKeys && !changedKeys.some((key) => MENU_TRACKED_SETTINGS.has(key))) return;
+    registerMenuCommands();
   }
 
   // ── 广告检测 / 屏蔽 ──────────────────────────────────────────────────

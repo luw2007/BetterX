@@ -6,7 +6,7 @@
 <h1 align="center">更好的 X（BetterX）</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-4.4.0-blue.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-4.4.1-blue.svg" alt="Version">
   <img src="https://img.shields.io/badge/platform-Tampermonkey%20%7C%20Violentmonkey-orange.svg" alt="Platform">
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
 </p>

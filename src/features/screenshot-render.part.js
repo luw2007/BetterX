@@ -177,8 +177,7 @@
     return task;
   }
 
-  function copyScreenshotStyle(source, target, context, pseudo) {
-    const computed = getComputedStyle(source, pseudo || null);
+  function copyScreenshotStyle(source, target, context, pseudo, computed = getComputedStyle(source, pseudo || null)) {
     for (const property of computed) {
       const value = computed.getPropertyValue(property);
       if (property === 'content' || property === 'cursor' || !value) continue;
@@ -226,20 +225,21 @@
 
   function screenshotPseudo(source, type, context) {
     if (!(source instanceof HTMLElement)) return null;
-    const content = getComputedStyle(source, type).content;
+    const computed = getComputedStyle(source, type);
+    const content = computed.content;
     if (!content || content === 'none' || content === 'normal' || !/^["']/.test(content)) return null;
     const node = document.createElement('span');
     node.textContent = content.slice(1, -1).replace(/\\([0-9a-f]{1,6})\s?/gi, (_all, hex) => {
       const value = parseInt(hex, 16); return value && value <= 0x10ffff ? String.fromCodePoint(value) : '';
     }).replace(/\\([\s\S])/g, '$1');
-    copyScreenshotStyle(source, node, context, type);
+    copyScreenshotStyle(source, node, context, type, computed);
     return node;
   }
 
   function cloneScreenshotNode(source, context, inheritSvg = false) {
     if (source.nodeType === 3) return document.createTextNode(source.nodeValue || '');
     if (source.nodeType !== 1 || /^(SCRIPT|STYLE|LINK|IFRAME|NOSCRIPT|SOURCE)$/.test(source.tagName)) return null;
-    if (source.matches('.BetterX-download-controls, [data-betterx-screenshot-menu], [role="tooltip"]')) return null;
+    if (source.matches('.BetterX-download-controls, .BetterX-copy-md-controls, [data-betterx-screenshot-menu], [role="tooltip"]')) return null;
     if (++context.nodes > 3000) throw new Error('Post is too complex to capture');
     const style = getComputedStyle(source);
     if (style.display === 'none') return null;
@@ -256,7 +256,7 @@
       }
       if (/^on/i.test(attribute.name) || ['src', 'srcset', 'sizes', 'href', 'xlink:href', 'loading', 'autofocus'].includes(attribute.name)) clone.removeAttribute(attribute.name);
     }
-    copyScreenshotStyle(source, clone, context);
+    copyScreenshotStyle(source, clone, context, null, style);
     if (style.visibility === 'hidden' || Number(style.opacity) === 0) return clone;
     if (inheritSvg && !source.hasAttribute('class')) {
       for (const property of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
@@ -295,7 +295,7 @@
         if (referenced && !context.references.has(referenced)) {
           context.references.add(referenced);
           const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          copyScreenshotStyle(source, group, context);
+          copyScreenshotStyle(source, group, context, null, style);
           const content = cloneScreenshotNode(referenced, context, true);
           if (content?.tagName.toUpperCase() === 'SYMBOL') {
             const inner = document.createElementNS(group.namespaceURI, 'g');
@@ -336,7 +336,7 @@
   async function capturePostScreenshot(article, expectedId) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45000);
-    const report = { version: '4.4.0', startedAt: new Date().toISOString(), browser: navigator.userAgent,
+    const report = { version: '4.4.1', startedAt: new Date().toISOString(), browser: navigator.userAgent,
       resources: [], videoPosters: 0, ok: false };
     lastScreenshotReport = report;
     const context = { signal: controller.signal, report, assets: new Map(), jobs: [], references: new Set(), definitions: new Set(), nodes: 0, bytes: 0, encodedBytes: 0 };

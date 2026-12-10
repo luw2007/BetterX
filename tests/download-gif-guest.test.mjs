@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../src/download/download.part.js', import.meta.url), 'utf8');
+const source = (await Promise.all([
+  '../src/download/download-naming-media.part.js',
+  '../src/download/download-encoders.part.js',
+  '../src/download/download.part.js',
+].map((part) => readFile(new URL(part, import.meta.url), 'utf8')))).join('');
 
 const gifStart = source.indexOf('  const GIF_CONVERSION_MAX_DIMENSION');
 const gifEnd = source.indexOf('  function saveBlob', gifStart);

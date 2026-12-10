@@ -24,10 +24,15 @@
     state.viewObserver.observe(article);
   }
 
+  function unobserveRemovedArticle(article) {
+    state.viewObserver?.unobserve(article);
+    if (longPostFeed && !article.isConnected) longPostFeed.untrack(article);
+  }
+
   function unobserveArticleViews(root) {
-    if (!root || !state.viewObserver || !(root instanceof HTMLElement)) return;
-    if (root.matches('article')) state.viewObserver.unobserve(root);
-    root.querySelectorAll('article').forEach((article) => state.viewObserver.unobserve(article));
+    if (!(root instanceof HTMLElement) || (!state.viewObserver && !longPostFeed)) return;
+    if (root.matches('article')) unobserveRemovedArticle(root);
+    root.querySelectorAll('article').forEach(unobserveRemovedArticle);
   }
 
   function selectRicherPostText(existingText, candidateText) {
@@ -47,6 +52,7 @@
     const id = adultSpamResult?.id ?? extractStatusIdFromUrl(url);
     if (!id) return;
     observeArticleView(article, id);
+    longPostFeed?.track(article, id);
 
     const sourceInfo = getCurrentSourceInfo();
     if (sourceInfo.type === 'compose') return;
@@ -146,11 +152,14 @@
     if (scope === document) refreshAuthorLinks();
     if (state.settings.hideAds) sweepStandaloneAds(scope);
     getArticlesFromScope(scope).forEach((article) => {
+      if (state.settings.expandPostShortLinks) expandPostShortLinksInArticle(article);
       captureArticle(article);
       if (state.settings.hideReposts) updateRepostHiding(article);
     });
     if (state.settings.mediaDownload) injectDownloadButtons(scope);
+    injectCopyMarkdownButtons(scope);
     if (state.settings.restoreMediaGrid) applyMediaGridLayout(scope);
+    if (state.settings.compactMediaLayout) applyCompactMediaLayout(scope);
     if (state.settings.bypassAgeRestriction) revealAgeRestricted(scope);
     if (state.settings.autoExpandPostText) expandPostShowMore(scope);
     if (adultSpamFilteringEnabled()) updateAdultSpamCount();

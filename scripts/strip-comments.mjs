@@ -36,11 +36,11 @@ export function compactCss(css) {
 }
 
 export function compactStyleTemplate(source) {
-  const opening = 'addStyle(`';
-  const start = source.indexOf(opening);
-  if (start < 0) return source;
-  const cssStart = start + opening.length;
-  const end = source.indexOf('`);', cssStart);
+  const match = /(?:addStyle\(|const BETTERX_STYLE_[A-Z_]+ = )`/.exec(source);
+  if (!match) return source;
+  const cssStart = match.index + match[0].length;
+  const closing = match[0].startsWith('addStyle(') ? '`);' : '`;';
+  const end = source.indexOf(closing, cssStart);
   if (end < 0) return source;
   return source.slice(0, cssStart) + compactCss(source.slice(cssStart, end)) + source.slice(end);
 }
@@ -90,11 +90,15 @@ export function compactPanelTemplate(source) {
 }
 
 export function compactI18nEntries(source) {
-  const opening = 'const UI_TEXT_ENTRIES = [';
-  const start = source.indexOf(opening);
-  const boundary = source.indexOf('function readUiLanguageOverride', start + opening.length);
-  if (start < 0 || boundary < 0) return source;
-  const end = source.lastIndexOf('];', boundary);
+  const match = /const UI_TEXT_ENTRIES(?:_[A-Z]+)? = \[/.exec(source);
+  if (!match) return source;
+  const start = match.index;
+  const afterOpening = start + match[0].length;
+  let boundary = source.indexOf('const UI_TEXT_ENTRIES = [', afterOpening);
+  if (boundary < 0) boundary = source.indexOf('function readUiLanguageOverride', afterOpening);
+  const end = boundary >= 0
+    ? source.lastIndexOf('];', boundary)
+    : source.lastIndexOf('];');
   if (end < start) return source;
   return source.slice(0, start)
     + compactMarkupWhitespace(source.slice(start, end + 2))

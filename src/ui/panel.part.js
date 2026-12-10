@@ -1,3 +1,7 @@
+  function panelGlyph(path) {
+    return `<svg class="BetterX-ui-glyph" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  }
+
   function createUI() {
     const root = document.createElement('div');
     root.id = 'BetterX-root';
@@ -5,103 +9,119 @@
     const badge = document.createElement('button');
     badge.id = 'BetterX-badge';
     badge.type = 'button';
+    badge.setAttribute('aria-controls', 'BetterX-panel');
     badge.textContent = uiText('更好的 X（BetterX）');
 
     const panel = document.createElement('div');
     panel.id = 'BetterX-panel';
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', uiText('BetterX 面板'));
     panel.style.display = 'none';
     panel.innerHTML = uiHtml`
       <div class="BetterX-panel-resize-handle BetterX-panel-resize-left" data-resize-edge="left" aria-hidden="true"></div>
       <div class="BetterX-panel-resize-handle BetterX-panel-resize-right" data-resize-edge="right" aria-hidden="true"></div>
       <div class="BetterX-header">
         <div class="BetterX-title">
-          <div class="BetterX-title-main">
-            ${APP_ICON_URL ? `<img class="BetterX-title-icon" src="${escapeHtml(APP_ICON_URL)}" alt="" draggable="false" />` : ''}
-            <span>更好的 X</span>
-          </div>
-          <div class="BetterX-title-sub">BetterX · Alt+X 开关</div>
+          ${APP_ICON_URL ? `<img class="BetterX-title-icon" src="${escapeHtml(APP_ICON_URL)}" alt="" draggable="false" />` : ''}
+          <div class="BetterX-brand-text"><strong class="BetterX-title-main">BetterX</strong><span class="BetterX-title-sub">浏览工作台</span></div>
         </div>
         <div class="BetterX-header-actions">
-          <button class="BetterX-btn BetterX-vault-action" data-action="refresh" title="重新扫描当前页面">刷新</button>
-          <button class="BetterX-btn BetterX-vault-action" data-action="mark-all-read" title="把当前列表全部标为已读">全部已读</button>
-          <button class="BetterX-btn" data-action="switch-language" title="切换 BetterX 界面语言">切换语言</button>
+          <button class="BetterX-btn BetterX-vault-action" data-action="refresh" title="重新扫描当前页面">${panelGlyph('M20 7v5h-5 M4 17v-5h5 M6.2 8a7 7 0 0 1 11.5-1L20 10 M4 14l2.3 3A7 7 0 0 0 18 16')}<span>刷新</span></button>
           <div class="BetterX-menu-wrap">
-            <button class="BetterX-btn BetterX-icon-btn" data-action="menu-toggle" aria-label="更多" title="更多">⋯</button>
-            <div class="BetterX-menu" id="BetterX-menu" hidden>
-              <button class="BetterX-menu-item" data-action="export">📤 导出筛选</button>
-              <button class="BetterX-menu-item" data-action="backup">💾 备份全部</button>
-              <button class="BetterX-menu-item" data-action="import">📥 导入</button>
-              <button class="BetterX-menu-item danger" data-action="clear-non-fav">🗑️ 清空</button>
+            <button class="BetterX-btn" data-action="menu-toggle" aria-controls="BetterX-menu" aria-expanded="false">${panelGlyph('M5 12h.01 M12 12h.01 M19 12h.01')}<span>更多</span></button>
+            <div class="BetterX-menu" id="BetterX-menu" role="group" aria-label="更多" hidden>
+              <button class="BetterX-menu-item BetterX-vault-action" data-action="mark-all-read" title="把当前列表全部标为已读">全部已读</button>
+              <button class="BetterX-menu-item" data-action="switch-language" title="切换 BetterX 界面语言">切换语言</button>
+              <hr><button class="BetterX-menu-item" data-action="export">导出当前筛选</button>
+              <button class="BetterX-menu-item" data-action="backup">备份全部</button>
+              <button class="BetterX-menu-item" data-action="import">导入</button>
+              <hr><button class="BetterX-menu-item danger" data-action="clear-non-fav">清空未收藏且未置顶的帖子…</button>
             </div>
           </div>
-          <button class="BetterX-btn BetterX-icon-btn" data-action="close" aria-label="关闭" title="关闭">✕</button>
+          <button class="BetterX-btn BetterX-icon-btn" data-action="close" aria-label="关闭" title="关闭 · Alt+X">${panelGlyph('M6 6l12 12 M18 6 6 18')}</button>
         </div>
       </div>
 
-      <div class="BetterX-tabs" role="tablist" aria-label="BetterX 面板">
-        <button class="BetterX-tab active" type="button" role="tab" aria-selected="true" data-action="set-panel-view" data-view="vault">帖子</button>
-        <button class="BetterX-tab" type="button" role="tab" aria-selected="false" data-action="set-panel-view" data-view="notifications">通知</button>
-        <button class="BetterX-tab" type="button" role="tab" aria-selected="false" data-action="set-panel-view" data-view="settings">设置</button>
+      <div class="BetterX-workspace"><div class="BetterX-nav">
+        <div class="BetterX-tabs" role="tablist" aria-label="BetterX 面板">
+          <button class="BetterX-tab active" type="button" id="BetterX-nav-vault" role="tab" aria-controls="BetterX-view-vault" aria-selected="true" data-action="set-panel-view" data-view="vault">${panelGlyph('M4 5h16v4H4z M6 9v11h12V9 M10 13h4')}帖子</button>
+          <button class="BetterX-tab" type="button" id="BetterX-nav-notifications" role="tab" aria-controls="BetterX-view-notifications" aria-selected="false" data-action="set-panel-view" data-view="notifications">${panelGlyph('M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7 M10 20a2.5 2.5 0 0 0 4 0')}通知</button>
+          <button class="BetterX-tab" type="button" id="BetterX-nav-settings" role="tab" aria-controls="BetterX-view-settings" aria-selected="false" data-action="set-panel-view" data-view="settings">${panelGlyph('M4 7h8m4 0h4 M4 17h3m4 0h9 M16 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0z M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z')}设置</button>
+        </div>
+        <div class="BetterX-nav-shortcut" title="Alt+X 开关"><span>面板开关</span><kbd>Alt</kbd><kbd>X</kbd></div>
       </div>
 
-      <section class="BetterX-view BetterX-vault-view" data-view-panel="vault">
+      <section class="BetterX-view BetterX-vault-view" role="tabpanel" aria-labelledby="BetterX-nav-vault" id="BetterX-view-vault" data-view-panel="vault">
       <div class="BetterX-vault-toolbar">
-
-      <div class="BetterX-tip">提示：列表仅记录你浏览时出现过的帖子。收藏/置顶的帖子不会被上限删除或自动清理。</div>
-
-      <div class="BetterX-summary" id="BetterX-summary"></div>
-
-      <details class="BetterX-advanced BetterX-vault-filter-card" id="BetterX-quick-filter">
-        <summary><span class="BetterX-vault-filter-title">快速筛选</span><span class="BetterX-vault-filter-state" id="BetterX-quick-filter-state"></span></summary>
-        <div class="BetterX-adv-body BetterX-vault-filter-body">
-          <div class="BetterX-filter-bar" id="BetterX-filter-bar"></div>
-
-          <div class="BetterX-search-tools">
-            <input type="text" class="BetterX-input" id="BetterX-search" placeholder="搜索作者、正文或备注…" aria-label="搜索帖子" />
-            <div class="BetterX-toolbar-row">
-              <select class="BetterX-select" id="BetterX-source" aria-label="来源筛选"></select>
-              <select class="BetterX-select" id="BetterX-media" aria-label="媒体筛选"></select>
-              <select class="BetterX-select" id="BetterX-sort" aria-label="排序方式">
-                <option value="smart">智能排序</option>
-                <option value="recent_viewed">最近浏览</option>
-                <option value="recent_captured">最近抓取</option>
-                <option value="first_captured">首次抓取（新→旧）</option>
-                <option value="time_asc">首次抓取（旧→新）</option>
-                <option value="captures">出现次数</option>
-                <option value="author">按作者</option>
-                <option value="source">按来源</option>
-              </select>
-            </div>
-            <div class="BetterX-sort-hint" id="BetterX-sort-hint" role="status"></div>
-          </div>
+        <div class="BetterX-vault-heading"><h2>帖子记录</h2><div class="BetterX-summary" id="BetterX-summary"></div></div>
+        <div class="BetterX-tip">提示：列表仅记录你浏览时出现过的帖子。收藏/置顶的帖子不会被上限删除或自动清理。</div>
+        <div class="BetterX-search-tools BetterX-vault-search">
+          <label class="BetterX-vault-search-label" for="BetterX-search">搜索帖子</label>
+          <input type="search" class="BetterX-input" id="BetterX-search" placeholder="搜索作者、正文或备注…" aria-label="搜索帖子" />
         </div>
-      </details>
+        <details class="BetterX-advanced BetterX-vault-filter-card" id="BetterX-quick-filter">
+          <summary><span class="BetterX-vault-filter-title">快速筛选</span><span class="BetterX-vault-filter-state" id="BetterX-quick-filter-state"></span></summary>
+          <div class="BetterX-adv-body BetterX-vault-filter-body">
+            <p class="BetterX-vault-filter-hint" id="BetterX-vault-filter-count-hint">${escapeHtml(uiText('分类数量基于全部记录，不受搜索及其他筛选影响。'))}</p>
+            <div class="BetterX-filter-bar" id="BetterX-filter-bar" role="group" aria-label="快速筛选" aria-describedby="BetterX-vault-filter-count-hint"></div>
+            <div class="BetterX-search-tools">
+              <div class="BetterX-toolbar-row">
+                <label class="BetterX-vault-select-field"><span>来源筛选</span>
+                  <select class="BetterX-select" id="BetterX-source" aria-label="来源筛选"></select>
+                </label>
+                <label class="BetterX-vault-select-field"><span>媒体筛选</span>
+                  <select class="BetterX-select" id="BetterX-media" aria-label="媒体筛选"></select>
+                </label>
+                <label class="BetterX-vault-select-field"><span>排序方式</span>
+                  <select class="BetterX-select" id="BetterX-sort" aria-label="排序方式">
+                    <option value="smart">智能排序</option>
+                    <option value="recent_viewed">最近浏览</option>
+                    <option value="recent_captured">最近抓取</option>
+                    <option value="first_captured">首次抓取（新→旧）</option>
+                    <option value="time_asc">首次抓取（旧→新）</option>
+                    <option value="captures">出现次数</option>
+                    <option value="author">按作者</option>
+                    <option value="source">按来源</option>
+                  </select>
+                </label>
+              </div>
+              <div class="BetterX-sort-hint" id="BetterX-sort-hint" role="status"></div>
+            </div>
+          </div>
+        </details>
       </div>
       <div class="BetterX-list" id="BetterX-list"></div>
       </section>
 
-      <section class="BetterX-view BetterX-notifications-view" data-view-panel="notifications" hidden>
+      <section class="BetterX-view BetterX-notifications-view" role="tabpanel" aria-labelledby="BetterX-nav-notifications" id="BetterX-view-notifications" data-view-panel="notifications" hidden>
         <div class="BetterX-notification-toolbar">
-          <div class="BetterX-settings-intro">
-            <strong>帖子通知管理</strong>
-            <span>读取 X 的铃铛订阅状态；开关操作会同步修改 X 账号设置。本页不会抓取或显示订阅账号的帖子。</span>
+          <div class="BetterX-notification-heading">
+            <div class="BetterX-settings-intro">
+              <strong>帖子通知管理</strong>
+              <span>读取 X 的铃铛订阅状态；开关操作会同步修改 X 账号设置。本页不会抓取或显示订阅账号的帖子。</span>
+            </div>
+            <button class="BetterX-btn primary" data-action="sync-notification-users">同步订阅用户</button>
           </div>
           <div class="BetterX-row BetterX-notification-search-row">
             <input type="search" class="BetterX-input" id="BetterX-notification-search" placeholder="搜索用户名或 @用户名…" aria-label="搜索帖子通知用户" maxlength="120" />
             <button class="BetterX-btn" data-action="search-notification-users">搜索</button>
-            <button class="BetterX-btn primary" data-action="sync-notification-users">同步订阅用户</button>
           </div>
-          <br/>
-          <div class="BetterX-content-status" id="BetterX-notification-status">尚未读取订阅用户</div>
+          <div class="BetterX-content-status" id="BetterX-notification-status" role="status">尚未读取订阅用户</div>
         </div>
         <div class="BetterX-notification-list" id="BetterX-notification-list"></div>
       </section>
 
-      <section class="BetterX-view BetterX-settings-view" data-view-panel="settings" hidden>
+      <section class="BetterX-view BetterX-settings-view" role="tabpanel" aria-labelledby="BetterX-nav-settings" id="BetterX-view-settings" data-view-panel="settings" hidden>
       <div class="BetterX-settings-scroll">
         <div class="BetterX-settings-intro">
           <strong>设置</strong>
           <span>大多数设置会立即生效；带“保存”或“应用”按钮的设置需要手动确认。</span>
+        </div>
+        <div class="BetterX-settings-finder">
+          <label class="BetterX-settings-finder-label" for="BetterX-settings-finder">${escapeHtml(uiText('设置搜索'))}</label>
+          <input type="search" class="BetterX-input" id="BetterX-settings-finder" placeholder="${escapeHtml(uiText('搜索设置或功能'))}" aria-label="${escapeHtml(uiText('设置搜索'))}" autocomplete="off" spellcheck="false" />
+          <div class="BetterX-settings-finder-status" id="BetterX-settings-finder-status" role="status" aria-live="polite"></div>
+          <div class="BetterX-settings-finder-results" id="BetterX-settings-finder-results" hidden></div>
         </div>
       <div class="BetterX-controls">
         <details class="BetterX-advanced BetterX-settings-card">
@@ -169,6 +189,8 @@
           <div class="BetterX-adv-body">
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-layout-enabled" /> 启用界面简化与宽屏</label>
             <div class="BetterX-dependent-options" id="BetterX-layout-options">
+            <label class="BetterX-field inline"><input type="checkbox" id="BetterX-layout-masonry" /> 双栏瀑布流</label>
+            <label class="BetterX-field inline"><input type="checkbox" id="BetterX-fold-long-posts" /> 折叠超过一屏的帖子</label>
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-layout-auto-width" /> 自动读取 X 当前的时间线与左侧栏宽度（默认开启）</label>
             <div class="BetterX-row BetterX-control-row">
               <label class="BetterX-field">时间线宽度(px)
@@ -258,12 +280,16 @@
           <div class="BetterX-adv-body">
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-restore-media-grid" /> 帖子内媒体改为网格视图</label>
             <div class="BetterX-adv-label">把帖子里的多张媒体改成网格：2 张并排，3 张左大右二，4 张按 2×2 排列。</div>
+            <label class="BetterX-field inline"><input type="checkbox" id="BetterX-compact-media-layout" /> 图文混排（紧凑图片）</label>
+            <div class="BetterX-adv-label">正文与图片左右混排并限制大图高度，避免单张大图占满整屏；点击图片仍可查看原图，关闭后恢复默认大图显示。</div>
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-bypassage" /> 取消年龄限制（用原图 / 视频进行替换）</label>
             <div class="BetterX-adv-label">移除敏感内容遮罩并显示原图或视频；在新打开的窗口里建议勾选上“显示可能含有敏感内容的媒体内容”</div>
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-auto-expand-post-text" /> 自动展开帖子里“显示更多”</label>
             <div class="BetterX-adv-label">自动点开帖子正文里的“显示更多 / Show more”；不会展开回复或侧栏内容。</div>
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-author-links-enabled" /> 显示作者链接</label>
             <div class="BetterX-adv-label">使用推文工具栏按钮直接打开作者简介中的链接和个人网站，而不用访问作者主页。</div>
+            <label class="BetterX-field inline"><input type="checkbox" id="BetterX-expand-post-short-links" /> 展开帖子短链并完整显示链接</label>
+            <div class="BetterX-adv-label">将帖子中的 t.co 短链还原为原始地址，并完整显示链接文字不截断，方便查看和复制；关闭后会恢复 X 默认显示。</div>
             <div class="BetterX-row BetterX-profile-default-view-row">
               <label class="BetterX-field inline"><input type="checkbox" id="BetterX-profile-default-view-enabled" /> 进入用户主页默认查看</label>
               <select class="BetterX-select" id="BetterX-profile-default-view" aria-label="进入用户主页默认查看">
@@ -337,7 +363,7 @@
         </details>
       </div>
       </div>
-      </section>
+      </section></div>
     `;
 
     const fileInput = document.createElement('input');
@@ -377,6 +403,7 @@
     state.downloadPopoverEl = downloadPopover;
     state.importInputEl = fileInput;
     bindPanelElements(panel);
+    bindPanelNavigation(panel);
     state.dlTimeoutInputEl = panel.querySelector('#BetterX-dltimeout');
     state.dlConcurrencyInputEl = panel.querySelector('#BetterX-dlconcurrency');
     state.mediaDownloadEl = panel.querySelector('#BetterX-mediadl');
@@ -389,183 +416,11 @@
     state.trackDownloadedPostsEl = panel.querySelector('#BetterX-track-downloaded-posts');
 
     bindSettingsControls(panel);
+    installSettingsFinder(panel);
     installDownloadUiLocalizationFallback(root);
     state.mediaSelectEl.innerHTML = buildMediaOptionsHtml();
     installHorizontalFilterScroller(state.filterBarEl);
-    if (state.quickFilterDetailsEl) {
-      state.quickFilterDetailsEl.addEventListener('toggle', () => {
-        if (!state.settingsLoaded) return;
-        const nextOpen = !!state.quickFilterDetailsEl.open;
-        if (nextOpen === !!state.settings.quickFilterOpen) return;
-        setSettingsPartial({ quickFilterOpen: nextOpen });
-      });
-    }
-    if (state.downloadAdvancedDetailsEl) {
-      state.downloadAdvancedDetailsEl.addEventListener('toggle', () => {
-        if (!state.settingsLoaded) return;
-        const nextOpen = !!state.downloadAdvancedDetailsEl.open;
-        if (nextOpen === !!state.settings.downloadAdvancedOpen) return;
-        state.settings.downloadAdvancedOpen = nextOpen;
-        queueSettingsPersist(['downloadAdvancedOpen']);
-      });
-    }
-
-    badge.addEventListener('click', () => {
-      if (state.suppressNextBadgeClick) {
-        state.suppressNextBadgeClick = false;
-        return;
-      }
-      if (!revealMobileBadge()) togglePanel();
-    });
-    downloadPill.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleDownloadPopover();
-    });
-    // 长视频会高频刷新任务 DOM；PC 的 click 可能在按下与松开之间因按钮被替换而丢失。
-    // pointerdown 立即执行鼠标/触摸操作，click 则保留给键盘辅助操作兜底。
-    downloadPopover.addEventListener('pointerdown', (event) => handleDownloadPopoverAction(event, downloadPopover), true);
-    downloadPopover.addEventListener('click', (event) => handleDownloadPopoverAction(event, downloadPopover), true);
-    makeBadgeDraggable();
-    makePanelResizable();
-    installMobileBadgeRevealGesture();
-
-    root.addEventListener('input', (event) => {
-      if (!event.target.matches('.BetterX-note-input[data-id]')) return;
-      state.noteDrafts.set(event.target.getAttribute('data-id'), event.target.value);
-    });
-
-    // 搜索
-    state.searchEl.addEventListener('input', debounce((e) => {
-      state.searchQuery = e.target.value || '';
-      resetPaging();
-      refreshUI({ keepScroll: false });
-    }, 200));
-
-    // 普通设置控件由 SETTINGS_SCHEMA 统一绑定。
-    [
-      [state.keywordInputEl, commitKeywordInput],
-      [state.excludeInputEl, commitExcludeKeywordInput],
-      [state.adultSpamKeywordsEl, commitAdultSpamKeywordInput],
-      [state.adultSpamWhitelistEl, commitAdultSpamWhitelistInput],
-    ].forEach(([input, commit]) => bindTagCommitInput(input, commit));
-    if (state.notificationSearchEl) {
-      state.notificationSearchEl.addEventListener('input', () => {
-        state.notificationSearchQuery = safeString(state.notificationSearchEl.value, 120).trim();
-        renderNotificationSubscriptions();
-      });
-      state.notificationSearchEl.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || e.isComposing) return;
-        e.preventDefault();
-        applyNotificationSearch();
-      });
-    }
-    state.firefoxCompatibilityEl.addEventListener('click', (e) => {
-      e.preventDefault();
-      showFirefoxCompatibilityToggleDialog(!state.settings.firefoxCompatibility);
-    });
-    state.mediaDownloadEl.addEventListener('change', (e) => setSettingsPartial({ mediaDownload: !!e.target.checked }));
-    state.downloadZipEl.addEventListener('change', (e) => setSettingsPartial({ downloadZip: !!e.target.checked }));
-    state.trackDownloadedPostsEl.addEventListener('change', (e) => {
-      setSettingsPartial({ trackDownloadedPosts: !!e.target.checked });
-      scheduleDownloadUiRefresh();
-    });
-    [state.downloadFileNameTemplateEl, state.downloadZipNameTemplateEl, state.downloadNameRegexEl, state.downloadNameReplacementEl]
-      .forEach((input) => input.addEventListener('input', updateDownloadNamingPreview));
-    [state.downloadFileNameTemplateEl, state.downloadZipNameTemplateEl].forEach((input) => {
-      input.addEventListener('focus', () => { state.downloadNameTemplateTargetEl = input; });
-    });
-    state.hideAppBadgeEl.addEventListener('change', (e) => {
-      setSettingsPartial({
-        hideAppBadge: !!e.target.checked,
-        ...(e.target.checked ? { useMobileBadgeHandle: false } : {}),
-      });
-      if (e.target.checked) {
-        showToast(isMobileBadgeViewport()
-          ? '点击屏幕右侧小蓝条可显示徽标'
-          : '应用徽标已隐藏 · Alt+X 或油猴菜单可恢复');
-      }
-    });
-    state.postLimitWarningEl.addEventListener('change', (e) => {
-      const enabled = !!e.target.checked;
-      postLimitWarningShownForMax = 0;
-      if (postLimitWarningTimer) {
-        clearTimeout(postLimitWarningTimer);
-        postLimitWarningTimer = null;
-      }
-      setSettingsPartial({ postLimitWarningDisabled: !enabled });
-      showToast(enabled ? '已恢复上限提示' : '已关闭上限提示');
-      if (enabled) setTimeout(() => maybeShowPostLimitWarning(), 120);
-    });
-    state.useMobileBadgeHandleEl.addEventListener('change', (e) => {
-      setSettingsPartial({
-        useMobileBadgeHandle: !!e.target.checked,
-        ...(e.target.checked ? { hideAppBadge: false } : {}),
-      });
-      if (e.target.checked) showToast('已切换为屏幕右侧小蓝条');
-    });
-    state.importInputEl.addEventListener('change', (e) => {
-      const files = [...(e.target.files || [])];
-      if (files.length) importPosts(files);
-      e.target.value = '';
-    });
-
-    // 事件委派
-    root.addEventListener('click', (e) => {
-      const actionEl = e.target.closest('[data-action]');
-      const clickedAction = actionEl ? actionEl.getAttribute('data-action') : null;
-      if (state.menuEl && !state.menuEl.hidden && clickedAction !== 'menu-toggle') state.menuEl.hidden = true;
-      if (!actionEl) return;
-      const action = actionEl.getAttribute('data-action');
-      const id = actionEl.getAttribute('data-id');
-      if (dispatchPanelAction(action, actionEl, id)) return;
-
-      switch (action) {
-        case 'download-cancel':
-          cancelDownloadJob(actionEl.getAttribute('data-job-id'));
-          break;
-        case 'download-retry':
-          retryDownloadJob(actionEl.getAttribute('data-job-id'));
-          break;
-        case 'insert-download-name-token':
-          insertDownloadNameToken(actionEl.getAttribute('data-token') || '');
-          break;
-        case 'save-download-naming': {
-          const fileNameTemplate = normalizeDownloadNameTemplate(safeString(state.downloadFileNameTemplateEl.value, 180).trim()) || DEFAULT_SETTINGS.downloadFileNameTemplate;
-          const zipNameTemplate = normalizeDownloadNameTemplate(safeString(state.downloadZipNameTemplateEl.value, 180).trim()) || DEFAULT_SETTINGS.downloadZipNameTemplate;
-          const regex = safeString(state.downloadNameRegexEl.value, MAX_REGEX_SOURCE_LENGTH).trim();
-          if (regex && !isSafeRegexSource(regex)) {
-            showToast('⚠️ 正则无效或风险过高，未保存');
-            break;
-          }
-          setSettingsPartial({
-            downloadFileNameTemplate: fileNameTemplate,
-            downloadZipNameTemplate: zipNameTemplate,
-            downloadNameRegex: regex,
-            downloadNameReplacement: safeString(state.downloadNameReplacementEl.value, 180),
-          });
-          showToast('✅ 已保存下载命名');
-          break;
-        }
-        case 'save-advanced': {
-          const maxPosts = readIntegerSetting(state.maxPostsInputEl, 'maxPosts');
-          const flashMs = readIntegerSetting(state.flashMsInputEl, 'flashMs', 1000);
-          const autoCleanDays = readIntegerSetting(state.autoCleanInputEl, 'autoCleanDays');
-          const downloadTimeout = readIntegerSetting(state.dlTimeoutInputEl, 'downloadTimeout', 1000);
-          const downloadConcurrency = readIntegerSetting(
-            state.dlConcurrencyInputEl, 'downloadConcurrency', 1, DEFAULT_SETTINGS.downloadConcurrency
-          );
-          setSettingsPartial({ maxPosts, flashMs, autoCleanDays, downloadTimeout, downloadConcurrency });
-          pumpDownloadTransferQueue();
-          queueDbWrite(enforceMaxPosts);
-          runAutoClean();
-          showToast('✅ 已应用高级设置');
-          break;
-        }
-        default: break;
-      }
-    });
-
+    bindPanelEvents(root, badge, downloadPill, downloadPopover);
     repositionBadge();
     setPanelView(state.panelView);
     refreshUI();

@@ -33,6 +33,7 @@ const api = vm.runInNewContext(`(() => {
   const getStatusLink = () => { statusLinkReads++; return 'https://x.com/cached/status/123'; };
   const extractStatusIdFromUrl = () => '123';
   const observeArticleView = () => {};
+  const longPostFeed = null;
   let sourceInfo = { type: 'for_you', label: 'For You' };
   const getCurrentSourceInfo = () => sourceInfo;
   const extractAuthor = () => { authorReads++; return {}; };

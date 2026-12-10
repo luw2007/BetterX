@@ -1,320 +1,3 @@
-  // X 新版界面（2025）取消了 data-testid，推广标签改为时间线内文本，例如：
-  // “来自 apple.com 的广告”“已推广”“Promoted by Webull HK”“推广人 Webull HK”。
-  // 因此不能再用精确词表；统一按标签文本模式匹配，并排除正文与作者链接，避免误伤。
-  const AD_LABEL_MAX_LENGTH = 80;
-  const AD_LABEL_HINT_RE = /广告|廣告|推广|推廣|赞助|贊助|広告|プロモーション|광고|프로모션|(?:Ad|Ads|Promoted|Sponsored|Anzeige|Publicidad|Anúncio|Promocionado|Promovido|Patrocinado|Reklama|Sponsorisé|Gesponsert|Реклама)/i;
-  const AD_LABEL_PATTERNS = [
-    /^(?:广告|廣告|已推广|已推廣|推广|推廣|赞助|贊助|赞助内容|贊助內容|広告|プロモーション|광고|프로모션|Anzeige|Publicidad|Anúncio|Promocionado|Promovido|Patrocinado|Reklama|Sponsorisé|Gesponsert|Реклама)$/i,
-    /^(?:Ad|Ads|Promoted|Sponsored)$/i,
-    /^(?:来自|來自)[^]{1,80}的(?:广告|廣告)$/,
-    /^(?:Ad|Ads|Promoted|Sponsored)\s*(?:from|by)\s+[^]{1,80}$/i,
-    /^(?:推广人|推廣人|广告主|廣告主|推广方|推廣方|赞助人|贊助人)\s*[^]{0,80}$/,
-    /^[^]{1,80}(?:の広告|による広告|のプロモーション)$/,
-    /^[^]{1,80}의\s*(?:광고|프로모션)$/,
-    /^(?:Anzeige|Publicidad|Anúncio|Promocionado|Promovido|Patrocinado|Reklama|Sponsorisé|Gesponsert)\s+(?:von|de|por|door|par|di|da)\s+[^]{1,80}$/i,
-  ];
-  const AD_LABEL_IGNORE_SELECTOR = [
-    '#BetterX-root', '[data-testid="tweetText"]', '[data-testid="User-Name"]', '[data-testid^="card."]',
-    '[data-testid="quoteTweet"]', '[data-testid="quoteTweetContainer"]', '[data-testid="tweetPhoto"]',
-    '[data-testid="videoPlayer"]', '[data-testid="videoComponent"]',
-    'div[lang][dir="auto"]', '.whitespace-pre-wrap', 'blockquote', 'a[href]',
-  ].join(', ');
-  const AD_IMPRESSION_SELECTOR = '[data-testid$="impression-pixel"]';
-  const AD_ARTICLE_ROW_SELECTOR = 'li[data-index]';
-  const hiddenAdArticleContainers = new WeakSet();
-  const PROMOTED_TREND_SELECTOR = 'a[href*="promoted_trend_click"]';
-  const PROMOTED_TREND_MARKED_SELECTOR = '.BetterX-ad-trend-hidden, .BetterX-ad-trend-collapsed';
-  const promotedTrendLinks = new WeakMap();
-  // X 新增的独立程序化广告位（Google SafeFrame），不属于 article，需隐藏整个卡片以免留下空白。
-  const STANDALONE_AD_SELECTOR = [
-    '[data-testid="whoToFollowSspAd"]',
-    '[data-testid$="SspAd"]',
-    'iframe[src*="doubleclick.net"]',
-    'iframe[src*="googlesyndication.com"]',
-    'iframe[src*="amazon-adsystem.com"]',
-    'iframe[id^="google_ads_iframe"]',
-    'ins.adsbygoogle',
-  ].join(', ');
-  const PREMIUM_UPSELL_SELECTOR = 'aside[role="complementary"], a[href*="/i/premium_sign_up"]';
-  const PREMIUM_UPSELL_LABELS = new Set([
-    '订阅 Premium', '訂閱 Premium', 'Subscribe to Premium',
-    'プレミアムにサブスクライブ', 'Premium 구독하기',
-  ]);
-  const PREMIUM_UPSELL_ACTION_LABELS = new Set([
-    '订阅', '訂閱', 'Subscribe', 'サブスクライブ', '구독하기',
-  ]);
-  const NFL_SCORES_SELECTOR = '[data-testid="nfl_scores_sidebar"]';
-
-  function isAdLabelText(text) {
-    const value = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!value || value.length > AD_LABEL_MAX_LENGTH) return false;
-    return AD_LABEL_PATTERNS.some((pattern) => pattern.test(value));
-  }
-
-  function hasAdLabel(article) {
-    if (!article || typeof document.createTreeWalker !== 'function') return false;
-    const showText = typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_TEXT : 4;
-    const walker = document.createTreeWalker(article, showText);
-    let node;
-    while ((node = walker.nextNode())) {
-      const text = (node.nodeValue || '').trim();
-      if (!text || text.length > AD_LABEL_MAX_LENGTH || !AD_LABEL_HINT_RE.test(text)) continue;
-      if (!isAdLabelText(text)) continue;
-      const element = node.parentElement;
-      // 正文、作者名与站内链接里出现“广告 / Promoted”等词不算推广标签。
-      if (!element || (element.closest && element.closest(AD_LABEL_IGNORE_SELECTOR))) continue;
-      return true;
-    }
-    return false;
-  }
-
-  function isAdArticle(article) {
-    if (!article || !article.querySelector) return false;
-    const cell = (article.closest && article.closest('[data-testid="cellInnerDiv"]')) || article;
-    // 特征1：广告展示追踪像素（只有推广帖才有；top/right/bottom/left-impression-pixel）。
-    // 注意：视频帖也会用 placementTracking 包裹播放器，但不含 impression-pixel，故不能用 placementTracking 判定。
-    if (cell.querySelector && cell.querySelector(AD_IMPRESSION_SELECTOR)) return true;
-    // 特征2：推广标签。旧版是精确的“广告 / Promoted”，新版是“来自 X 的广告 / 已推广 / 推广人 X”等。
-    return hasAdLabel(article);
-  }
-
-  // 新版时间线使用绝对定位虚拟列表（main ul > li[data-index] + inline transform），
-  // display:none 会让列表项从测量中消失并留下空白；改为折叠高度，至少移除广告内容。
-  function hideAdElement(article) {
-    if (!article) return;
-    const cell = article.closest?.('[data-testid="cellInnerDiv"]');
-    const row = cell ? null : article.closest?.(AD_ARTICLE_ROW_SELECTOR);
-    const container = cell || row || article;
-    hiddenAdArticleContainers.add(container);
-    container.classList.add(row ? 'BetterX-ad-collapsed' : 'BetterX-ad-hidden');
-  }
-
-  function updateAdArticleVisibility(article) {
-    if (!article?.classList) return false;
-    if (isAdArticle(article)) {
-      hideAdElement(article);
-      return true;
-    }
-    // X 可复用帖子或其外壳。只清理此前由帖子过滤添加的标记。
-    for (const container of [article, article.closest?.('[data-testid="cellInnerDiv"]'), article.closest?.(AD_ARTICLE_ROW_SELECTOR)]) {
-      if (container && hiddenAdArticleContainers.delete(container)) {
-        container.classList.remove('BetterX-ad-hidden', 'BetterX-ad-collapsed');
-      }
-    }
-    return false;
-  }
-
-  function hideStandaloneAdElement(element) {
-    if (!element) return;
-    const container = element.matches && element.matches(STANDALONE_AD_SELECTOR)
-      ? element
-      : (element.closest ? element.closest(STANDALONE_AD_SELECTOR) : null);
-    if (container && container.classList) container.classList.add('BetterX-ad-hidden');
-  }
-
-  function getPromotedTrendTarget(link) {
-    if (link.closest('article, [data-testid="tweet"], #BetterX-root')) return null;
-    try {
-      const url = new URL(link.getAttribute('href'), location.origin);
-      if (url.protocol !== 'https:' || url.port || !X_API_HOSTS.has(url.hostname)
-          || url.searchParams.get('src') !== 'promoted_trend_click') return null;
-    } catch { return null; }
-    const trend = link.closest('[data-testid="trend"]');
-    const region = link.closest('[data-testid="sidebarColumn"], [data-testid="trendList"], [data-testid="trends"]')
-      || (/^\/explore(?:\/|$)/.test(location.pathname) ? link.closest('main, [data-testid="primaryColumn"]') : null);
-    const row = trend || link.closest('li, div[role="link"]');
-    if (!row || (!trend && !region?.contains(row)) || row.querySelector('article, [data-testid="tweet"]')) return null;
-    return row;
-  }
-
-  function sweepPromotedTrends(scope) {
-    eachMatchingInScope(scope, PROMOTED_TREND_MARKED_SELECTOR, (row) => {
-      const link = promotedTrendLinks.get(row);
-      if (link && row.contains(link) && getPromotedTrendTarget(link) === row) return;
-      promotedTrendLinks.delete(row);
-      row.classList.remove('BetterX-ad-trend-hidden', 'BetterX-ad-trend-collapsed');
-    });
-    eachMatchingInScope(scope, PROMOTED_TREND_SELECTOR, (link) => {
-      const row = getPromotedTrendTarget(link);
-      if (!row) return;
-      promotedTrendLinks.set(row, link);
-      row.classList.add(row.matches(AD_ARTICLE_ROW_SELECTOR) ? 'BetterX-ad-trend-collapsed' : 'BetterX-ad-trend-hidden');
-    });
-  }
-
-  function hidePremiumUpsellElement(element) {
-    if (!element || !element.closest) return;
-    // 新版：侧栏卡片是 <section><h2>订阅 Premium</h2>…<a href="/i/premium_sign_up">订阅</a></section>，
-    // 外层 aside 同时包含趋势列表，因此只能隐藏卡片本身。
-    const aside = element.closest('aside[role="complementary"]');
-    const signupLink = element.closest('a[href*="/i/premium_sign_up"]');
-    const link = signupLink || aside?.querySelector('a[href*="/i/premium_sign_up"]');
-    const card = link?.closest('section');
-    if (card && (!aside || aside.contains(card))) {
-      const heading = card.querySelector('h1, h2, h3');
-      if (PREMIUM_UPSELL_LABELS.has((heading?.textContent || '').trim())
-          || PREMIUM_UPSELL_LABELS.has((link.textContent || '').trim())) {
-        card.classList.add('BetterX-ad-hidden');
-        return;
-      }
-    }
-
-    if (aside) {
-      const label = (aside.getAttribute('aria-label') || '').trim();
-      if (!PREMIUM_UPSELL_LABELS.has(label)) return;
-
-      // PC 端 aside 外还有一层带边框和留白的卡片容器；仅在它没有其他内容时一并隐藏。
-      const wrapper = aside.parentElement && aside.parentElement.children.length === 1
-        ? aside.parentElement
-        : aside;
-      wrapper.classList.add('BetterX-ad-hidden');
-      return;
-    }
-
-    // 移动端只有一个“订阅”链接，没有 aside；动作文本校验可避免误伤普通 Premium 导航入口。
-    const actionLabel = (signupLink && (signupLink.innerText || signupLink.textContent) || '').trim();
-    if (!signupLink || !PREMIUM_UPSELL_ACTION_LABELS.has(actionLabel)) return;
-
-    // 提供的移动端 DOM 中按钮外有三层独占包装；逐层确认没有兄弟元素后再隐藏，避免留下占位。
-    let wrapper = signupLink;
-    for (let depth = 0; depth < 3; depth++) {
-      const parent = wrapper.parentElement;
-      if (!parent || parent.children.length !== 1
-          || parent.matches('body, main, header, nav, [role="navigation"]')) break;
-      wrapper = parent;
-    }
-    wrapper.classList.add('BetterX-ad-hidden');
-  }
-
-  function eachMatchingInScope(scope, selector, callback) {
-    if (!scope) return;
-    const ancestor = scope.closest?.(selector);
-    if (ancestor) callback(ancestor);
-    if (scope.querySelectorAll) scope.querySelectorAll(selector).forEach(callback);
-  }
-
-  function sweepStandaloneAds(root) {
-    if (!state.settings.hideAds) return;
-    const scope = root && root.querySelectorAll ? root : document;
-    eachMatchingInScope(scope, STANDALONE_AD_SELECTOR, hideStandaloneAdElement);
-    sweepPromotedTrends(scope);
-    eachMatchingInScope(scope, PREMIUM_UPSELL_SELECTOR, hidePremiumUpsellElement);
-  }
-
-  function sweepAds(root) {
-    if (!state.settings.hideAds) return;
-    getArticlesFromScope(root).forEach(updateAdArticleVisibility);
-    sweepStandaloneAds(root);
-  }
-
-  function unhideAds() {
-    document.querySelectorAll('.BetterX-ad-hidden, .BetterX-ad-collapsed, ' + PROMOTED_TREND_MARKED_SELECTOR)
-      .forEach((el) => el.classList.remove(
-        'BetterX-ad-hidden', 'BetterX-ad-collapsed', 'BetterX-ad-trend-hidden', 'BetterX-ad-trend-collapsed',
-      ));
-  }
-
-  function applyAdHiding() {
-    document.documentElement?.classList?.toggle('BetterX-hide-ads', Boolean(state.settings.hideAds));
-    if (state.settings.hideAds) sweepAds();
-    else unhideAds();
-  }
-
-  // ── 网络层广告过滤 ────────────────────────────────────────────────
-  // X 新版时间线先 fetch GraphQL，再渲染虚拟列表。直接删除响应里的推广入口，
-  // X 就不会为广告预留高度，避免“隐藏后留下大块空白”。DOM 层继续作为 SSR/缓存/兼容模式兜底。
-  function isPromotedTimelineItemContent(content) {
-    return Boolean(content?.promotedMetadata || content?.promoted_metadata);
-  }
-
-  function stripPromotedItems(items) {
-    if (!Array.isArray(items)) return items;
-    const kept = items.filter((item) => !isPromotedTimelineItemContent(item?.item?.itemContent)
-      && !isPromotedTimelineItemContent(item?.item?.content)
-      && !isPromotedTimelineItemContent(item?.itemContent)
-      && !isPromotedTimelineItemContent(item?.content));
-    return kept.length === items.length ? items : kept;
-  }
-
-  function stripPromotedFromTimelinePayload(payload) {
-    let changed = false;
-    const keepEntry = (entry) => {
-      const content = entry?.content;
-      if (isPromotedTimelineItemContent(content?.itemContent) || isPromotedTimelineItemContent(content?.content)) {
-        changed = true;
-        return false;
-      }
-      const items = stripPromotedItems(content?.items);
-      if (items === content?.items) return true;
-      changed = true;
-      content.items = items;
-      // 有 ID 的模块可能在本次或后续响应中收到普通追加项，保留其定位目标。
-      return items.length > 0 || Boolean(entry.entryId || entry.entry_id);
-    };
-    const visit = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (Array.isArray(node)) { node.forEach(visit); return; }
-      if (Array.isArray(node.instructions)) {
-        const kept = [];
-        for (const instruction of node.instructions) {
-          if (!instruction || typeof instruction !== 'object') { kept.push(instruction); continue; }
-          if (Array.isArray(instruction.entries)) {
-            const entries = instruction.entries.filter(keepEntry);
-            if (entries.length !== instruction.entries.length) instruction.entries = entries;
-          }
-          const moduleItems = stripPromotedItems(instruction.moduleItems);
-          if (moduleItems !== instruction.moduleItems) {
-            instruction.moduleItems = moduleItems;
-            changed = true;
-          }
-          if (!instruction.entry || keepEntry(instruction.entry)) kept.push(instruction);
-        }
-        if (kept.length !== node.instructions.length) node.instructions = kept;
-      }
-      for (const key of Object.keys(node)) {
-        if (key === 'instructions') continue;
-        visit(node[key]);
-      }
-    };
-    visit(payload);
-    return changed;
-  }
-
-  function getNflEntryContainer(element) {
-    if (!element) return null;
-    const marker = element.matches && element.matches(NFL_SCORES_SELECTOR)
-      ? element
-      : (element.closest ? element.closest(NFL_SCORES_SELECTOR) : null);
-    if (!marker) return null;
-    // nfl_scores_sidebar 是卡片内的追踪层；其父节点才包含标题、球队和比赛入口。
-    const container = marker.parentElement;
-    return container && !container.matches('body, main, [data-testid="sidebarColumn"]')
-      ? container
-      : marker;
-  }
-
-  function hideNflEntryElement(element) {
-    const container = getNflEntryContainer(element);
-    if (container && container.classList) container.classList.add('BetterX-nfl-hidden');
-  }
-
-  function sweepNflEntries(root = document) {
-    if (!state.settings.hideNfl) return;
-    const scope = root && root.querySelectorAll ? root : document;
-    if (scope.matches && scope.matches(NFL_SCORES_SELECTOR)) hideNflEntryElement(scope);
-    if (scope.closest) hideNflEntryElement(scope.closest(NFL_SCORES_SELECTOR));
-    scope.querySelectorAll(NFL_SCORES_SELECTOR).forEach(hideNflEntryElement);
-  }
-
-  function unhideNflEntries() {
-    document.querySelectorAll('.BetterX-nfl-hidden')
-      .forEach((element) => element.classList.remove('BetterX-nfl-hidden'));
-  }
-
-  function applyNflHiding() {
-    if (state.settings.hideNfl) sweepNflEntries();
-    else unhideNflEntries();
-  }
   // ── 界面简化与宽屏 ─────────────────────────────────────────────────
   // 参考 X/Twitter Clean-up & Wide Layout Display；改用可逆 CSS 和现有批处理观察器，
   // 不复制其无防抖的全页 MutationObserver，也不写入不可恢复的内联宽度。
@@ -435,6 +118,69 @@
     const rules = [
       '.BetterX-layout-clean-hidden, .BetterX-layout-showmore-hidden { display: none !important; }',
     ];
+    if (!hideSidebar) rules.push(`
+      @supports (left: anchor(left)) {
+        [data-testid="primaryColumn"]:has(~ [data-testid="sidebarColumn"] .r-1xcajam.r-ipm5af form[role="search"]) {
+          anchor-name: --BetterX-search-primary;
+          padding-top: 60px !important;
+          & > div.r-gtdqiz, & > div > div.r-gtdqiz { top: 60px !important; }
+        }
+        [data-testid="primaryColumn"] ~ [data-testid="sidebarColumn"]:has(form[role="search"]) { z-index: 2 !important; }
+        [data-testid="primaryColumn"] ~ [data-testid="sidebarColumn"] .r-1xcajam.r-ipm5af:has(form[role="search"]) {
+          position: fixed !important;
+          position-anchor: --BetterX-search-primary;
+          top: 0 !important; bottom: auto !important;
+          left: anchor(left) !important; right: max(0px, anchor(right)) !important;
+          width: auto !important; margin-inline: 0 !important;
+          height: 60px !important; min-width: 0 !important; max-width: none !important;
+          box-sizing: border-box !important; padding: 8px 16px !important;
+          justify-content: flex-start !important; z-index: 100 !important;
+          & > div {
+            width: min(420px, 100%) !important;
+            min-width: 0 !important; flex: 0 1 auto !important;
+          }
+        }
+      }
+    `);
+    if (state.settings.foldLongPosts) rules.push(`
+      .BetterX-long-clipped { max-height: calc(100dvh - 40px) !important; overflow: clip !important; }
+      .BetterX-long-clipped > article { flex-shrink: 0 !important; }
+      .BetterX-long-toggle {
+        display: block; box-sizing: border-box; width: 100%; height: 40px; margin: 0;
+        padding: 0 16px; border: 0; background: transparent; color: inherit;
+        font: inherit; font-size: 14px; font-weight: 600; text-align: start; cursor: pointer;
+      }
+      .BetterX-long-toggle::after { content: attr(aria-label); }
+      .BetterX-long-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
+    `);
+    if (state.settings.layoutMasonry) rules.push(`
+      .BetterX-waterfall > [data-testid="cellInnerDiv"] {
+        left: 0 !important;
+        height: var(--bx-row-height, auto) !important;
+        overflow: visible !important;
+      }
+      .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]) {
+        width: calc(50% - 6px) !important;
+      }
+      .BetterX-waterfall > [data-testid="cellInnerDiv"].BetterX-waterfall-right {
+        left: calc(50% + 6px) !important;
+      }
+      @supports (height: calc-size(max-content, round(up, size, 1px) * .5 + 6px)) {
+        .BetterX-waterfall > [data-testid="cellInnerDiv"] {
+          height: calc-size(max-content, size + var(--bx-clear, 0px)) !important;
+        }
+        .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]) {
+          height: calc-size(max-content, round(up, size, 1px) * .5 + 6px) !important;
+        }
+      }
+      .BetterX-waterfall > [data-testid="cellInnerDiv"] > div {
+        flex: none !important; translate: 0 var(--bx-lane-y, 0px);
+      }
+      .BetterX-waterfall article[data-testid="tweet"] {
+        border-radius: 14px; outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+        outline-offset: -1px;
+      }
+    `);
 
     if (hideLeftbar) rules.push('header[role="banner"] { display: none !important; }');
     if (hideSidebar) rules.push('[data-testid="sidebarColumn"] { display: none !important; }');
@@ -457,22 +203,64 @@
           min-width: 0 !important;
           max-width: ${leftbarWidth}px !important;
         }
+        .BetterX-layout-left-width-target > div,
+        .BetterX-layout-left-width-target > div > div {
+          box-sizing: border-box !important;
+          width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+        }
+        header[role="banner"] nav[role="navigation"],
+        header[role="banner"] nav[role="navigation"] a[role="link"],
+        header[role="banner"] nav[role="navigation"] [data-testid="AppTabBar_More_Menu"],
+        header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"],
+        header[role="banner"] [data-testid="SideNav_NewTweet_Button"] {
+          box-sizing: border-box !important;
+          min-width: 0 !important; max-width: 100% !important;
+        }
+        header[role="banner"] nav[role="navigation"] div[dir="ltr"] {
+          min-width: 0 !important; flex-shrink: 1 !important;
+          overflow: hidden !important; text-overflow: ellipsis !important;
+        }
+        header[role="banner"] [data-testid="SideNav_NewTweet_Button"] {
+          width: 100% !important;
+          padding-inline: min(32px, 10%) !important;
+        }
+        /* 手动宽度不沿用 X 按原生布局计算的标签高度动画。 */
+        header[role="banner"] [data-testid="SideNav_NewTweet_Button"] > div[dir="ltr"] > div > span > div {
+          height: auto !important; opacity: 1 !important;
+        }
       `);
       if (leftbarWidth <= 120) {
         rules.push(`
-          /* 窄左栏进入仅图标模式，避免 X 的文字标签撑回原宽度。 */
+          /* 窄左栏使用图标模式；发帖按钮的图标不依赖 X 的视口断点。 */
+          .BetterX-layout-left-width-target > div {
+            padding-inline: 0 !important;
+          }
+          .BetterX-layout-left-width-target > div > div,
+          header[role="banner"] nav[role="navigation"],
+          header[role="banner"] div:has(> [data-testid="SideNav_NewTweet_Button"]) {
+            align-items: center !important;
+          }
+          header[role="banner"] div:has(> [data-testid="SideNav_NewTweet_Button"]) {
+            width: 100% !important;
+          }
           header[role="banner"] nav[role="navigation"] a[role="link"] div[dir="ltr"],
           header[role="banner"] nav[role="navigation"] [data-testid="AppTabBar_More_Menu"] div[dir="ltr"],
-          header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] div[dir="ltr"],
-          header[role="banner"] [data-testid="SideNav_NewTweet_Button"] span {
+          header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:not(:first-child),
+          header[role="banner"] [data-testid="SideNav_NewTweet_Button"] span,
+          header[role="banner"] [data-testid="SideNav_NewTweet_Button"] svg {
             display: none !important;
           }
-          header[role="banner"] nav[role="navigation"] a[role="link"],
-          header[role="banner"] nav[role="navigation"] [data-testid="AppTabBar_More_Menu"],
           header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"],
           header[role="banner"] [data-testid="SideNav_NewTweet_Button"] {
-            box-sizing: border-box !important;
-            max-width: ${Math.max(44, leftbarWidth)}px !important;
+            width: min(52px, 100%) !important;
+            padding-inline: 0 !important; align-self: center !important;
+            align-items: center !important; justify-content: center !important;
+          }
+          header[role="banner"] [data-testid="SideNav_NewTweet_Button"] > div[dir="ltr"]::before {
+            content: "";
+            width: 24px; height: 24px; flex: 0 0 24px;
+            background-color: currentColor;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E") center / contain no-repeat;
           }
         `);
       }
@@ -495,17 +283,6 @@
         .BetterX-layout-primary {
           width: auto !important; max-width: none !important; min-width: 0 !important;
           flex: 1 1 0% !important; margin-inline: 0 !important;
-        }
-        .BetterX-layout-primary > div,
-        .BetterX-layout-primary > div > div,
-        .BetterX-layout-primary .r-1ye8kvj,
-        .BetterX-layout-primary [data-testid="cellInnerDiv"],
-        .BetterX-layout-primary [data-testid="cellInnerDiv"] > div,
-        .BetterX-layout-primary [data-testid="cellInnerDiv"] article,
-        .BetterX-layout-primary [data-testid="cellInnerDiv"] article > div {
-          box-sizing: border-box !important;
-          width: 100% !important; max-width: none !important; min-width: 0 !important;
-          margin-inline: 0 !important;
         }
       `);
       if (hideSidebar && !hideLeftbar) {
@@ -535,6 +312,21 @@
         .BetterX-layout-left-width-target { width: ${leftbarWidth}px !important; }
       `);
     }
+    if (expandCenter || !autoWidth) {
+      rules.push(`
+        .BetterX-layout-primary > div,
+        .BetterX-layout-primary > div > div,
+        .BetterX-layout-primary .r-1ye8kvj,
+        .BetterX-layout-primary [data-testid="cellInnerDiv"],
+        .BetterX-layout-primary [data-testid="cellInnerDiv"] > div,
+        .BetterX-layout-primary [data-testid="cellInnerDiv"] article,
+        .BetterX-layout-primary [data-testid="cellInnerDiv"] article > div {
+          box-sizing: border-box !important;
+          width: 100% !important; max-width: none !important; min-width: 0 !important;
+          margin-inline: 0 !important;
+        }
+      `);
+    }
 
     if (state.settings.layoutHideMessageGrok !== false) {
       rules.push(`
@@ -557,8 +349,7 @@
   }
 
   function layoutRootAffectsStructure(root) {
-    return !!(root && ((root.matches && root.matches(LAYOUT_STRUCTURE_SELECTOR))
-      || (root.querySelector && root.querySelector(LAYOUT_STRUCTURE_SELECTOR))));
+    return !!(root && (root.matches?.(LAYOUT_STRUCTURE_SELECTOR) || root.querySelector?.(LAYOUT_STRUCTURE_SELECTOR)));
   }
 
   function applyLayoutDomCleanup(root = document) {
@@ -588,11 +379,208 @@
     }
   }
 
+  // X virtualizes rows using their measured heights. Each card contributes half its
+  // height to the native scroll range; its content is shifted to the shorter lane.
+  // Full-width timeline notices reunite the lanes without moving React-owned nodes.
+  let waterfall = null;
+  let waterfallDesktop = null;
+  function syncWaterfall(primary) {
+    const active = state.settings.layoutMasonry && layoutEnhancementsActive()
+      && !/(?:\/status\/|^\/compose(?:\/|$)|\/media\/?$)/.test(location.pathname);
+    if (active && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) return;
+    if (waterfall) { waterfall.dispose(); waterfall = null; }
+    if (!active) return;
+    primary ||= document.querySelector('main [data-testid="primaryColumn"]');
+    const cell = primary?.querySelector('section[role="region"] [data-testid="cellInnerDiv"] article[data-testid="tweet"]')?.closest('[data-testid="cellInnerDiv"]');
+    if (!cell) return;
+    waterfallDesktop ||= typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)') : { matches: true, addEventListener() {}, removeEventListener() {} };
+    const list = cell.parentElement;
+    const live = new Map();
+    const checkpoints = new Map(); // Only numbers and post IDs; never retain recycled DOM.
+    const intrinsic = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      && CSS.supports('height: calc-size(max-content, round(up, size, 1px) * .5 + 6px)');
+    let frame = 0, enabled = false, listWidth = 0;
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const sizes = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        if (entry.target === list) {
+          listWidth = entry.contentRect.width;
+          updateEnabled();
+          continue;
+        }
+        const row = live.get(entry.target.parentElement);
+        if (!row || row.body !== entry.target) continue;
+        const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+        if (!row.card && height && row.body.querySelector('article[data-testid="tweet"]')) {
+          row.card = true; row.span = undefined; changed = true;
+        }
+        if (height !== row.height) { row.height = height; changed = true; }
+      }
+      if (changed) schedule();
+    });
+    function remove(node, row) {
+      sizes.unobserve(row.body);
+      node.classList.remove('BetterX-waterfall-right');
+      node.style.removeProperty('--bx-clear');
+      if (!intrinsic) node.style.removeProperty('--bx-row-height');
+      row.body.style.removeProperty('--bx-lane-y');
+      live.delete(node);
+    }
+    function syncChildren() {
+      for (const [node, row] of live) {
+        if (node.parentElement !== list || node.firstElementChild !== row.body) remove(node, row);
+      }
+      for (const node of list.children) {
+        if (live.has(node) || node.dataset.testid !== 'cellInnerDiv' || !node.firstElementChild) continue;
+        const article = node.querySelector('article[data-testid="tweet"]');
+        const id = article && (state.viewedArticleIds?.get(article) || extractStatusIdFromUrl(getStatusLink(article)));
+        const row = { body: node.firstElementChild, card: !!article, id, height: 0, before: undefined };
+        live.set(node, row);
+        sizes.observe(row.body, { box: 'border-box' });
+      }
+      schedule();
+    }
+    function place() {
+      frame = 0;
+      if (!enabled) return;
+      let delta;
+      for (const node of list.children) {
+        const row = live.get(node);
+        if (!row || !row.height) continue;
+        if (delta === undefined) delta = row.before ?? checkpoints.get(row.id) ?? 0;
+        if (row.before === delta && row.span === row.height) { delta = row.after; continue; }
+        row.before = delta; row.span = row.height;
+        if (row.id) {
+          checkpoints.set(row.id, delta);
+          if (checkpoints.size > 512) checkpoints.delete(checkpoints.keys().next().value);
+        }
+        const right = row.card && delta > 0;
+        const offset = (row.card ? -1 : 1) * Math.abs(delta) / 2;
+        node.classList.toggle('BetterX-waterfall-right', right);
+        row.body.style.setProperty('--bx-lane-y', `${offset}px`);
+        if (!row.card) node.style.setProperty('--bx-clear', `${offset}px`);
+        const span = row.height + (row.card ? 12 : 0);
+        if (!intrinsic) node.style.setProperty('--bx-row-height', `${row.card ? span / 2 : span + offset}px`);
+        row.after = delta = row.card ? delta + (right ? -span : span) : 0;
+      }
+    }
+    const children = new MutationObserver(syncChildren);
+    function updateEnabled() {
+      const next = waterfallDesktop.matches && listWidth >= 560;
+      if (next === enabled) return;
+      enabled = next;
+      list.classList.toggle('BetterX-waterfall', enabled);
+      if (enabled) { children.observe(list, { childList: true }); syncChildren(); }
+      else { children.disconnect(); for (const [node, row] of live) remove(node, row); checkpoints.clear(); }
+    }
+    sizes.observe(list);
+    waterfallDesktop.addEventListener('change', updateEnabled);
+    waterfall = { list, dispose() {
+      children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
+      waterfallDesktop.removeEventListener('change', updateEnabled);
+      list.classList.remove('BetterX-waterfall');
+      for (const [node, row] of live) remove(node, row);
+    } };
+  }
+  let longPostFeed = null;
+  let longPostSequence = 0;
+  function syncLongPostFeed(primary) {
+    if (!state.settings.foldLongPosts || /\/status\/|^\/compose(?:\/|$)/.test(location.pathname)) primary = null;
+    if (primary === longPostFeed?.primary) return;
+    if (longPostFeed) { longPostFeed.dispose(); longPostFeed = null; }
+    if (!primary) return;
+    const rows = new Map(), expanded = new Set();
+    let limit = window.innerHeight;
+    const clearControl = (row) => {
+      if (!row.button) return;
+      cancelAnimationFrame(row.scrollFrame);
+      row.button.remove(); row.button = null;
+      row.holder.classList.remove('BetterX-long-clipped');
+      row.holder.removeEventListener('focusin', row.focus);
+      if (row.ownedId === row.holder.id) row.holder.removeAttribute('id');
+    };
+    const renderState = (row, open) => {
+      row.holder.classList.toggle('BetterX-long-clipped', !open);
+      row.button.setAttribute('aria-expanded', String(open));
+      row.button.setAttribute('aria-label', uiText(open ? '收起' : '展开更多'));
+    };
+    const change = (row, open) => {
+      cancelAnimationFrame(row.scrollFrame);
+      if (open) {
+        expanded.add(row.id);
+        if (expanded.size > 512) expanded.delete(expanded.values().next().value);
+      } else expanded.delete(row.id);
+      renderState(row, open);
+    };
+    const update = (row) => {
+      if (row.height <= limit) { clearControl(row); return; }
+      if (row.button) return;
+      const button = row.button = document.createElement('button');
+      button.className = 'BetterX-long-toggle'; button.type = 'button';
+      if (!row.holder.id) row.holder.id = row.ownedId = `BetterX-long-${++longPostSequence}`;
+      button.setAttribute('aria-controls', row.holder.id);
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        change(row, open);
+        if (!open && document.activeElement === button) {
+          row.scrollFrame = requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+        }
+      });
+      row.focus = (event) => {
+        if (button.getAttribute('aria-expanded') === 'false'
+            && event.target.getBoundingClientRect().bottom > row.holder.getBoundingClientRect().bottom) change(row, true);
+      };
+      row.holder.addEventListener('focusin', row.focus);
+      renderState(row, expanded.has(row.id));
+      row.holder.after(button);
+    };
+    const sizes = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const row = rows.get(entry.target);
+        if (!row) continue;
+        if (!entry.target.isConnected) { forget(entry.target, row); continue; }
+        row.height = entry.borderBoxSize[0].blockSize;
+        update(row);
+      }
+    });
+    function forget(article, row) { sizes.unobserve(article); clearControl(row); rows.delete(article); }
+    function track(article, id) {
+      const prev = rows.get(article), holder = article.parentElement;
+      if (prev && prev.id === id && prev.holder === holder) return;
+      if (prev) forget(article, prev);
+      if (!id || !primary.contains(article) || !holder?.closest('[data-testid="cellInnerDiv"]')
+          || holder.children.length !== 1 || article.closest('[role="dialog"]')) return;
+      rows.set(article, { holder, id, height: 0, button: null });
+      sizes.observe(article, { box: 'border-box' });
+    }
+    function resize() {
+      if (limit === window.innerHeight) return;
+      limit = window.innerHeight;
+      for (const row of rows.values()) update(row);
+    }
+    window.addEventListener('resize', resize);
+    longPostFeed = { primary, track, untrack(article) {
+      const row = rows.get(article);
+      if (row) forget(article, row);
+    }, dispose() {
+      sizes.disconnect(); window.removeEventListener('resize', resize);
+      for (const row of rows.values()) clearControl(row);
+      rows.clear(); expanded.clear();
+    } };
+    primary.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+      track(article, state.viewedArticleIds?.get(article) || extractStatusIdFromUrl(getStatusLink(article)));
+    });
+  }
+
   function applyLayoutEnhancements() {
     if (!document.documentElement) return;
     const style = ensureLayoutStyle();
     if (!layoutEnhancementsActive()) {
       style.textContent = '';
+      syncWaterfall();
+      syncLongPostFeed(null);
       clearLayoutDomClasses();
       return;
     }
@@ -622,6 +610,8 @@
       hideLeftbar, hideSidebar, expandCenter,
     });
     if (style.textContent !== css) style.textContent = css;
+    syncWaterfall(elements.primary);
+    syncLongPostFeed(elements.primary);
     applyLayoutDomCleanup();
   }
 

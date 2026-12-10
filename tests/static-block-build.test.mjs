@@ -17,9 +17,9 @@ assert.match(compactedFixture, /const FIXTURE[^\r\n]+\}\);/);
 assert.match(compactedFixture, /keep  two spaces/);
 assert.match(compactedFixture, /\n\n  function afterFixture/);
 
-const release = await readFile(new URL('../更好的X（BetterX）v4.4.0.js', import.meta.url), 'utf8');
+const release = await readFile(new URL('../更好的X（BetterX）v4.4.1.js', import.meta.url), 'utf8');
 const cases = [
-  ['../src/00-bootstrap-i18n.part.js', 'const UI_LANGUAGE = detectUiLanguage();', 'function uiText'],
+  ['../src/02-i18n-runtime.part.js', 'const UI_LANGUAGE = detectUiLanguage();', 'function uiText'],
   ['../src/core/config-state.part.js', 'const FILTERS = [', 'const PROFILE_DEFAULT_VIEW_OPTIONS ='],
   ['../src/core/config-state.part.js', 'const POST_SHOW_MORE_LABELS = new Set([', 'const PROFILE_DEFAULT_VIEW_REDIRECT_GUARD_KEY ='],
   ['../src/core/config-state.part.js', 'const SETTINGS_SCHEMA = Object.freeze({', 'const DEFAULT_SETTINGS ='],
@@ -27,13 +27,13 @@ const cases = [
   ['../src/core/utilities-filtering.part.js', 'const RESERVED_TOP_PATHS = new Set([', 'function getActiveTabText'],
   ['../src/core/utilities-filtering.part.js', 'const VIDEO_CONTAINER_SELECTORS = [', 'const MEDIA_ASSET_RE ='],
   ['../src/core/storage-posts.part.js', 'const SETTINGS_EFFECT_ORDER = [', 'function runSettingsEffects'],
-  ['../src/core/network-harvest.part.js', 'const TWEET_DETAIL_FEATURES = {', 'function setBoundedRegistryEntry'],
+  ['../src/core/network-registry.part.js', 'const TWEET_DETAIL_FEATURES = {', 'function setBoundedRegistryEntry'],
   ['../src/features/media-age-dialogs.part.js', 'const CARD_CONTENT_SEL = [', 'function revealCardUnderMask'],
-  ['../src/features/ads-layout.part.js', 'const PREMIUM_UPSELL_LABELS = new Set([', 'const PREMIUM_UPSELL_ACTION_LABELS = new Set(['],
+  ['../src/features/ads-filter.part.js', 'const PREMIUM_UPSELL_LABELS = new Set([', 'const PREMIUM_UPSELL_ACTION_LABELS = new Set(['],
   ['../src/features/ads-layout.part.js', 'const LAYOUT_NAV_LABELS = new Set([', 'function layoutEnhancementsActive'],
-  ['../src/ui/panel-state.part.js', 'const SETTING_REMOVE_ACTIONS = Object.freeze({', 'function dispatchSettingRemoveAction'],
-  ['../src/ui/panel-state.part.js', 'const PANEL_ACTION_HANDLERS = Object.freeze({', 'function dispatchPanelAction'],
-  ['../src/ui/panel-state.part.js', 'const PANEL_ELEMENT_IDS = Object.freeze({', 'function bindPanelElements'],
+  ['../src/ui/panel-actions.part.js', 'const SETTING_REMOVE_ACTIONS = Object.freeze({', 'function dispatchSettingRemoveAction'],
+  ['../src/ui/panel-actions.part.js', 'const PANEL_ACTION_HANDLERS = Object.freeze({', 'function dispatchPanelAction'],
+  ['../src/ui/panel-actions.part.js', 'const PANEL_ELEMENT_IDS = Object.freeze({', 'function bindPanelElements'],
 ];
 
 for (const [path, opening, boundary] of cases) {
