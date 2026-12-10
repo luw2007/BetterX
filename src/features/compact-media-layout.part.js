@@ -1,16 +1,51 @@
   // ── 图文混排与图片紧凑限高 ───────────────────────────────────────────
-  const COMPACT_MEDIA_SELECTOR = '[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"], nav.BetterX-media-grid';
+  const COMPACT_MEDIA_SELECTOR = [
+    '[data-testid="tweetPhoto"]',
+    '[data-testid="videoComponent"]',
+    '[data-testid="videoPlayer"]',
+    'nav.BetterX-media-grid',
+    '[data-testid="article-cover-image"]',
+    '[data-testid="card.layoutLarge.media"]',
+    '[data-testid="card.wrapper"]',
+  ].join(', ');
   const COMPACT_MEDIA_CLASSES = [
     'BetterX-inline-media-host',
     'BetterX-inline-media-text',
     'BetterX-inline-media-box',
     'BetterX-compact-media-only',
+    'BetterX-inline-media-card',
+    'BetterX-inline-media-quote',
   ];
 
   function clearCompactMediaClasses(scope) {
     const root = scope && scope.querySelectorAll ? scope : document;
-    root.querySelectorAll('.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only')
+    root.querySelectorAll('.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote')
       .forEach((el) => el.classList.remove(...COMPACT_MEDIA_CLASSES));
+  }
+
+  function isCompactableMediaElement(el) {
+    if (!el || !el.matches) return false;
+    if (!el.matches('[data-testid="card.wrapper"]')) return true;
+    if (el.querySelector('[data-testid="cardPoll"]')) return false;
+    if (el.querySelector('[data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]')) return true;
+    if (el.querySelector('[data-testid="card.layoutSmall.media"]')) return false;
+    return Boolean(el.querySelector('img, video, [data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]'));
+  }
+
+  function findQuotedPostContainers(article) {
+    const quotes = [];
+    const seen = new Set();
+    const addQuote = (el) => {
+      if (!el || el === article || seen.has(el)) return;
+      if (quotes.some((parent) => parent.contains(el))) return;
+      seen.add(el);
+      quotes.push(el);
+    };
+    getPostElements(article, '[data-testid="quoteTweet"], [data-testid="quoteTweetContainer"]').forEach(addQuote);
+    getPostElements(article, 'div[role="link"][tabindex="0"]').forEach((el) => {
+      if (el.querySelector('[data-testid="User-Name"]')) addQuote(el);
+    });
+    return quotes;
   }
 
   function isInsideQuotedPost(article, element) {
@@ -42,9 +77,9 @@
     return cur && cur.parentElement === ancestor ? cur : null;
   }
 
-  function findOuterCompactMediaWrapper(article, mediaEl) {
+  function findOuterCompactMediaWrapper(boundary, mediaEl) {
     let cur = mediaEl;
-    while (cur && cur.parentElement && cur.parentElement !== article) {
+    while (cur && cur.parentElement && cur.parentElement !== boundary) {
       const parent = cur.parentElement;
       if (parent.querySelector('[data-testid="User-Name"], [data-testid="tweetText"], [role="group"]')) break;
       if (parent.matches && parent.matches('div[role="link"][tabindex="0"]')) break;
@@ -53,23 +88,20 @@
     return cur;
   }
 
-  function compactMediaInArticle(article) {
-    if (!state.settings.compactMediaLayout || !article || !article.querySelectorAll) return;
-    if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)) return;
-    if (/^\/compose(?:\/|$)/.test(location.pathname)) return;
-
-    // 清理本帖原有标记，兼容虚拟列表复用 article 节点。
-    getPostElements(article, '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only')
-      .forEach((el) => el.classList.remove(...COMPACT_MEDIA_CLASSES));
-
-    const mediaEl = getPostElements(article, COMPACT_MEDIA_SELECTOR).find((el) => (
-      !isInsideQuotedPost(article, el) && !el.closest('[data-testid="card.wrapper"]')
+  function compactMediaInContainer(article, container, isQuote) {
+    const withinScope = (el) => (isQuote ? true : !isInsideQuotedPost(article, el));
+    const mediaEl = getPostElements(article, COMPACT_MEDIA_SELECTOR, container).find((el) => (
+      withinScope(el) && isCompactableMediaElement(el)
     ));
     if (!mediaEl) return;
 
-    const textEl = getPostElements(article, '[data-testid="tweetText"]').find((el) => !isInsideQuotedPost(article, el));
+    const isCardMedia = Boolean(
+      mediaEl.matches('[data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]')
+      || mediaEl.closest('[data-testid="card.wrapper"]')
+    );
+    const textEl = getPostElements(article, '[data-testid="tweetText"]', container).find(withinScope);
     if (textEl) {
-      const host = findLowestCommonAncestor(textEl, mediaEl, article);
+      const host = findLowestCommonAncestor(textEl, mediaEl, container);
       const textSlot = host && directChildOf(host, textEl);
       const mediaSlot = host && directChildOf(host, mediaEl);
       if (host && textSlot && mediaSlot && textSlot !== mediaSlot
@@ -84,19 +116,37 @@
           const betweenOk = between.every((el) => !el.querySelector('[data-testid="User-Name"], [role="group"], ' + COMPACT_MEDIA_SELECTOR));
           if (betweenOk) {
             host.classList.add('BetterX-inline-media-host');
+            if (isQuote) host.classList.add('BetterX-inline-media-quote');
             textSlot.classList.add('BetterX-inline-media-text');
             between.forEach((el) => el.classList.add('BetterX-inline-media-text'));
             mediaSlot.classList.add('BetterX-inline-media-box');
+            if (isCardMedia) mediaSlot.classList.add('BetterX-inline-media-card');
             return;
           }
         }
       }
     }
 
-    const mediaWrapper = findOuterCompactMediaWrapper(article, mediaEl);
-    if (mediaWrapper && mediaWrapper !== article) {
+    const mediaWrapper = findOuterCompactMediaWrapper(container, mediaEl);
+    if (mediaWrapper && mediaWrapper !== container) {
       mediaWrapper.classList.add('BetterX-compact-media-only');
+      if (isCardMedia) mediaWrapper.classList.add('BetterX-inline-media-card');
     }
+  }
+
+  function compactMediaInArticle(article) {
+    if (!state.settings.compactMediaLayout || !article || !article.querySelectorAll) return;
+    if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)) return;
+    if (/^\/compose(?:\/|$)/.test(location.pathname)) return;
+
+    // 清理本帖原有标记，兼容虚拟列表复用 article 节点。
+    getPostElements(article, '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote')
+      .forEach((el) => el.classList.remove(...COMPACT_MEDIA_CLASSES));
+
+    compactMediaInContainer(article, article, false);
+    findQuotedPostContainers(article).forEach((quoteEl) => {
+      compactMediaInContainer(article, quoteEl, true);
+    });
   }
 
   function removeCompactMediaLayout(scope = document) {

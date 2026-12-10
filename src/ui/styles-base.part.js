@@ -324,8 +324,24 @@
         position: relative !important; max-height: 280px !important; overflow: hidden !important;
         border-radius: 14px;
       }
+      html.BetterX-compact-media-enabled article .BetterX-inline-media-box.BetterX-inline-media-card {
+        max-height: 260px !important; overflow: visible !important; border-radius: 0;
+      }
+      html.BetterX-compact-media-enabled article .BetterX-inline-media-box.BetterX-inline-media-card [data-testid="card.layoutLarge.media"],
+      html.BetterX-compact-media-enabled article .BetterX-inline-media-box.BetterX-inline-media-card [data-testid="article-cover-image"],
+      html.BetterX-compact-media-enabled article .BetterX-inline-media-box.BetterX-inline-media-card div:has(> div[style*="padding-bottom"]) {
+        max-height: 185px !important; overflow: hidden !important;
+      }
       html.BetterX-compact-media-enabled article .BetterX-compact-media-only {
         max-width: 460px !important; max-height: 320px !important;
+      }
+      html.BetterX-compact-media-enabled article .BetterX-compact-media-only.BetterX-inline-media-card {
+        max-height: 340px !important; overflow: visible !important; border-radius: 0;
+      }
+      html.BetterX-compact-media-enabled article .BetterX-compact-media-only.BetterX-inline-media-card [data-testid="card.layoutLarge.media"],
+      html.BetterX-compact-media-enabled article .BetterX-compact-media-only.BetterX-inline-media-card [data-testid="article-cover-image"],
+      html.BetterX-compact-media-enabled article .BetterX-compact-media-only.BetterX-inline-media-card div:has(> div[style*="padding-bottom"]) {
+        max-height: 260px !important; overflow: hidden !important;
       }
       html.BetterX-compact-media-enabled article .BetterX-inline-media-box div:has(> div[style*="padding-bottom"]),
       html.BetterX-compact-media-enabled article .BetterX-compact-media-only div:has(> div[style*="padding-bottom"]) {
@@ -339,8 +355,11 @@
       }
       @media (min-width: 560px) {
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host {
-          display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(150px, 34%) !important;
+          display: grid !important; grid-template-columns: minmax(0, 1fr) clamp(150px, 34%, 240px) !important;
           grid-auto-flow: dense !important; column-gap: 12px !important; align-items: start !important;
+        }
+        html.BetterX-compact-media-enabled article .BetterX-inline-media-host:has(> .BetterX-inline-media-card) {
+          grid-template-columns: minmax(0, 1fr) clamp(170px, 36%, 280px) !important;
         }
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host > * {
           grid-column: 1 / -1 !important; min-width: 0 !important;
@@ -352,11 +371,23 @@
           grid-column: 2 !important; justify-self: end !important; width: 100% !important;
           max-width: 240px !important; max-height: 220px !important; margin-top: 2px !important;
         }
+        html.BetterX-compact-media-enabled article .BetterX-inline-media-host > .BetterX-inline-media-box.BetterX-inline-media-card {
+          max-width: 280px !important; max-height: 250px !important;
+        }
+        html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box {
+          margin: 0 12px 12px 0 !important; max-width: 220px !important; max-height: 200px !important;
+        }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host {
-          grid-template-columns: minmax(0, 1fr) minmax(120px, 38%) !important; column-gap: 10px !important;
+          grid-template-columns: minmax(0, 1fr) clamp(120px, 38%, 190px) !important; column-gap: 10px !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host:has(> .BetterX-inline-media-card) {
+          grid-template-columns: minmax(0, 1fr) clamp(140px, 40%, 210px) !important;
         }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box {
           max-width: 190px !important; max-height: 180px !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box.BetterX-inline-media-card {
+          max-width: 210px !important; max-height: 210px !important;
         }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only {
           max-height: 240px !important;
