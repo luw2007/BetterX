@@ -17,9 +17,11 @@
     'BetterX-inline-media-quote',
   ];
 
+  const COMPACT_MEDIA_CLASS_SELECTOR = '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote';
+
   function clearCompactMediaClasses(scope) {
     const root = scope && scope.querySelectorAll ? scope : document;
-    root.querySelectorAll('.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote')
+    root.querySelectorAll(COMPACT_MEDIA_CLASS_SELECTOR)
       .forEach((el) => el.classList.remove(...COMPACT_MEDIA_CLASSES));
   }
 
@@ -88,7 +90,17 @@
     return cur;
   }
 
-  function compactMediaInContainer(article, container, isQuote) {
+  function addPlannedCompactClass(plan, el, className) {
+    if (!el) return;
+    let set = plan.get(el);
+    if (!set) {
+      set = new Set();
+      plan.set(el, set);
+    }
+    set.add(className);
+  }
+
+  function planCompactMediaInContainer(article, container, isQuote, plan) {
     const withinScope = (el) => (isQuote ? true : !isInsideQuotedPost(article, el));
     const mediaEl = getPostElements(article, COMPACT_MEDIA_SELECTOR, container).find((el) => (
       withinScope(el) && isCompactableMediaElement(el)
@@ -115,12 +127,12 @@
           const between = siblings.slice(textIdx + 1, mediaIdx);
           const betweenOk = between.every((el) => !el.querySelector('[data-testid="User-Name"], [role="group"], ' + COMPACT_MEDIA_SELECTOR));
           if (betweenOk) {
-            host.classList.add('BetterX-inline-media-host');
-            if (isQuote) host.classList.add('BetterX-inline-media-quote');
-            textSlot.classList.add('BetterX-inline-media-text');
-            between.forEach((el) => el.classList.add('BetterX-inline-media-text'));
-            mediaSlot.classList.add('BetterX-inline-media-box');
-            if (isCardMedia) mediaSlot.classList.add('BetterX-inline-media-card');
+            addPlannedCompactClass(plan, host, 'BetterX-inline-media-host');
+            if (isQuote) addPlannedCompactClass(plan, host, 'BetterX-inline-media-quote');
+            addPlannedCompactClass(plan, textSlot, 'BetterX-inline-media-text');
+            between.forEach((el) => addPlannedCompactClass(plan, el, 'BetterX-inline-media-text'));
+            addPlannedCompactClass(plan, mediaSlot, 'BetterX-inline-media-box');
+            if (isCardMedia) addPlannedCompactClass(plan, mediaSlot, 'BetterX-inline-media-card');
             return;
           }
         }
@@ -129,8 +141,8 @@
 
     const mediaWrapper = findOuterCompactMediaWrapper(container, mediaEl);
     if (mediaWrapper && mediaWrapper !== container) {
-      mediaWrapper.classList.add('BetterX-compact-media-only');
-      if (isCardMedia) mediaWrapper.classList.add('BetterX-inline-media-card');
+      addPlannedCompactClass(plan, mediaWrapper, 'BetterX-compact-media-only');
+      if (isCardMedia) addPlannedCompactClass(plan, mediaWrapper, 'BetterX-inline-media-card');
     }
   }
 
@@ -139,14 +151,29 @@
     if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)) return;
     if (/^\/compose(?:\/|$)/.test(location.pathname)) return;
 
-    // 清理本帖原有标记，兼容虚拟列表复用 article 节点。
-    getPostElements(article, '.BetterX-inline-media-host, .BetterX-inline-media-text, .BetterX-inline-media-box, .BetterX-compact-media-only, .BetterX-inline-media-card, .BetterX-inline-media-quote')
-      .forEach((el) => el.classList.remove(...COMPACT_MEDIA_CLASSES));
-
-    compactMediaInContainer(article, article, false);
+    // 先计算目标 class 集合，再做差量同步：
+    // 1. 兼容虚拟列表复用 article 节点，自动移除失效节点上的旧类；
+    // 2. 避免对已正确混排的帖子先删后加 class 导致滚动期重复重排与跳动。
+    const plan = new Map();
+    planCompactMediaInContainer(article, article, false, plan);
     findQuotedPostContainers(article).forEach((quoteEl) => {
-      compactMediaInContainer(article, quoteEl, true);
+      planCompactMediaInContainer(article, quoteEl, true, plan);
     });
+
+    const existing = getPostElements(article, COMPACT_MEDIA_CLASS_SELECTOR);
+    for (const el of existing) {
+      const desired = plan.get(el);
+      for (const cls of COMPACT_MEDIA_CLASSES) {
+        if (el.classList.contains(cls) && (!desired || !desired.has(cls))) {
+          el.classList.remove(cls);
+        }
+      }
+    }
+    for (const [el, desired] of plan) {
+      for (const cls of desired) {
+        if (!el.classList.contains(cls)) el.classList.add(cls);
+      }
+    }
   }
 
   function removeCompactMediaLayout(scope = document) {

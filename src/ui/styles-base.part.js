@@ -319,6 +319,13 @@
         display: inline !important; max-width: none !important; overflow: visible !important;
         text-overflow: clip !important; white-space: normal !important;
       }
+      html.BetterX-compact-media-enabled article [data-testid="tweetPhoto"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article [data-testid="videoComponent"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article [data-testid="videoPlayer"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article [data-testid="card.layoutLarge.media"] div:has(> div[style*="padding-bottom"]),
+      html.BetterX-compact-media-enabled article [data-testid="article-cover-image"] div:has(> div[style*="padding-bottom"]) {
+        max-height: 280px !important; overflow: hidden !important;
+      }
       html.BetterX-compact-media-enabled article .BetterX-inline-media-box,
       html.BetterX-compact-media-enabled article .BetterX-compact-media-only {
         position: relative !important; max-height: 280px !important; overflow: hidden !important;
@@ -371,11 +378,17 @@
           grid-column: 2 !important; justify-self: end !important; width: 100% !important;
           max-width: 240px !important; max-height: 220px !important; margin-top: 2px !important;
         }
+        html.BetterX-compact-media-enabled article .BetterX-inline-media-host > .BetterX-inline-media-box:not(.BetterX-inline-media-card) div:has(> div[style*="padding-bottom"]) {
+          max-height: 220px !important;
+        }
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host > .BetterX-inline-media-box.BetterX-inline-media-card {
           max-width: 280px !important; max-height: 250px !important;
         }
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box {
           margin: 0 12px 12px 0 !important; max-width: 220px !important; max-height: 200px !important;
+        }
+        html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box:not(.BetterX-inline-media-card) div:has(> div[style*="padding-bottom"]) {
+          max-height: 200px !important;
         }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host {
           grid-template-columns: minmax(0, 1fr) clamp(120px, 38%, 190px) !important; column-gap: 10px !important;
@@ -385,6 +398,9 @@
         }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box {
           max-width: 190px !important; max-height: 180px !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box:not(.BetterX-inline-media-card) div:has(> div[style*="padding-bottom"]) {
+          max-height: 180px !important;
         }
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box.BetterX-inline-media-card {
           max-width: 210px !important; max-height: 210px !important;

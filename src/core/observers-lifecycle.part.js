@@ -114,6 +114,8 @@
       let hadRemoval = false;
       const immediateAdultRoots = new Set();
       const immediateAdultTargets = new Set();
+      const immediateCompactRoots = new Set();
+      const compactActive = Boolean(state.settings.compactMediaLayout);
       for (const mutation of mutations) {
         const mutationElement = mutation.target instanceof HTMLElement
           ? mutation.target
@@ -184,7 +186,12 @@
           if (dismissWidgetsActive()) sweepDismissWidgets(node);
           harvestFollowingControlsFromRoot(node);
           pendingRoots.add(node);
+          if (compactActive && !isBetterXAuthorLinksNode(node)) immediateCompactRoots.add(node);
           if (adultSpamFilteringEnabled()) immediateAdultRoots.add(node);
+        }
+        if (compactActive && mutation.addedNodes.length && mutation.target instanceof HTMLElement
+            && !isBetterXAuthorLinksNode(mutation.target)) {
+          immediateCompactRoots.add(mutation.target);
         }
         if (adultSpamFilteringEnabled() && mutation.addedNodes.length && mutation.target instanceof HTMLElement) {
           // 正文可能以 Text 节点分步补入；同时检查 mutation.target，确保内容补全后仍能在本帧重判。
@@ -194,6 +201,12 @@
           hadRemoval = true;
           for (const node of mutation.removedNodes) unobserveArticleViews(node);
         }
+      }
+      if (immediateCompactRoots.size) {
+        // 在首帧绘制与 X 虚拟列表测量之前同步完成图文混排标记，避免 100ms 后批量塌陷高度引发滚动回跳。
+        const immediateCompactArticles = new Set();
+        collectArticlesFromMutationRoots(immediateCompactRoots, immediateCompactArticles, true);
+        for (const article of immediateCompactArticles) compactMediaInArticle(article);
       }
       const immediateAdultArticles = new Set();
       collectArticlesFromMutationRoots(immediateAdultRoots, immediateAdultArticles, true);
