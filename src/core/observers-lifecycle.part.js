@@ -115,6 +115,7 @@
       const immediateAdultRoots = new Set();
       const immediateAdultTargets = new Set();
       const immediateCompactRoots = new Set();
+      let needImmediateInlineWhoToFollow = false;
       const immediateLayoutActive = Boolean(state.settings.compactMediaLayout || state.settings.hideReposts);
       for (const mutation of mutations) {
         const mutationElement = mutation.target instanceof HTMLElement
@@ -184,6 +185,11 @@
           if (state.settings.hideAds) sweepStandaloneAds(node);
           if (state.settings.hideNfl) sweepNflEntries(node);
           if (dismissWidgetsActive()) sweepDismissWidgets(node);
+          if (state.settings.hideWhoToFollow && node.closest?.('[data-testid="primaryColumn"]')
+              && (node.matches?.('[data-testid="cellInnerDiv"], [data-testid="UserCell"], a[href*="/i/connect_people"]')
+                || node.querySelector?.('[data-testid="UserCell"], a[href*="/i/connect_people"], h2'))) {
+            needImmediateInlineWhoToFollow = true;
+          }
           harvestFollowingControlsFromRoot(node);
           pendingRoots.add(node);
           if (immediateLayoutActive && !isBetterXAuthorLinksNode(node)) immediateCompactRoots.add(node);
@@ -199,9 +205,13 @@
         }
         if (mutation.removedNodes && mutation.removedNodes.length) {
           hadRemoval = true;
+          if (state.settings.hideWhoToFollow && mutationElement?.closest?.('[data-testid="primaryColumn"]')) {
+            needImmediateInlineWhoToFollow = true;
+          }
           for (const node of mutation.removedNodes) unobserveArticleViews(node);
         }
       }
+      if (needImmediateInlineWhoToFollow) sweepInlineWhoToFollow();
       if (immediateCompactRoots.size) {
         // 在首帧绘制与 X 虚拟列表测量之前同步完成图文混排与转帖隐藏，避免 100ms 后批量塌陷高度引发滚动回跳。
         const immediateCompactArticles = new Set();

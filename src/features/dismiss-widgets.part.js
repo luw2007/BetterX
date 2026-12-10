@@ -64,10 +64,114 @@
     return matches;
   }
 
+  const WHO_TO_FOLLOW_LINK_SELECTOR = 'a[href="/i/connect_people"], a[href^="/i/connect_people?"]';
+  const WHO_TO_FOLLOW_EXCLUDED_PATH_RE = /\/(?:followers|following|verified_followers|followers_you_follow|subscribers|members|connect_people)(?:\/|$)/i;
+  const INLINE_WHO_TO_FOLLOW_HEADING_RE = /^(?:推荐关注|推薦關注|跟隨推薦|你可能喜欢|你可能喜歡|Who to follow|You might like|Creators for you|おすすめユーザー|おすすめアカウント|팔로우 추천)$/i;
+
+  function isInlineWhoToFollowExcludedRoute() {
+    if (WHO_TO_FOLLOW_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
+    if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {
+      try {
+        if (new URLSearchParams(location.search || '').get('f') === 'user') return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  function isPlainInlineCell(cell) {
+    return Boolean(
+      cell?.matches?.('[data-testid="cellInnerDiv"]')
+      && !cell.querySelector('article, [data-testid="tweet"]')
+    );
+  }
+
+  function isInlineWhoToFollowUserCell(cell) {
+    return isPlainInlineCell(cell) && Boolean(cell.querySelector('[data-testid="UserCell"]'));
+  }
+
+  function isInlineWhoToFollowConnectCell(cell) {
+    return isPlainInlineCell(cell) && Boolean(cell.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR));
+  }
+
+  function isInlineWhoToFollowDividerCell(cell) {
+    return isPlainInlineCell(cell)
+      && !cell.querySelector('[data-testid="UserCell"], a[href], button, h2, [role="heading"]')
+      && !(cell.textContent || '').trim();
+  }
+
+  function isInlineWhoToFollowHeadingCell(cell, requireKnownText = false) {
+    if (!isPlainInlineCell(cell) || cell.querySelector('[data-testid="UserCell"]')) return false;
+    const heading = cell.querySelector('h2, [role="heading"]');
+    if (!heading) return false;
+    if (!requireKnownText) return true;
+    return INLINE_WHO_TO_FOLLOW_HEADING_RE.test((heading.textContent || '').trim());
+  }
+
+  function sweepInlineWhoToFollow(root = document) {
+    const scope = root?.querySelectorAll ? root : document;
+    const primary = scope.closest?.('[data-testid="primaryColumn"]')
+      || (scope.matches?.('[data-testid="primaryColumn"]') ? scope : scope.querySelector?.('[data-testid="primaryColumn"]'))
+      || document.querySelector('[data-testid="primaryColumn"]');
+    if (!primary) return;
+
+    const desired = new Set();
+    if (state.settings.hideWhoToFollow && !isInlineWhoToFollowExcludedRoute()) {
+      const cells = [...primary.querySelectorAll('[data-testid="cellInnerDiv"]')];
+      const markCell = (cell) => {
+        if (!cell || cell.closest('#BetterX-root, [role="dialog"]')) return;
+        const target = cell.firstElementChild || cell;
+        desired.add(target);
+      };
+
+      // 模式 1：以 /i/connect_people “显示更多”页脚为稳定跨语言锚点，向前回溯连续 UserCell 与紧邻标题。
+      for (const cell of cells) {
+        if (!isInlineWhoToFollowConnectCell(cell)) continue;
+        const userCells = [];
+        let cursor = cell.previousElementSibling;
+        while (cursor && userCells.length < 8 && isInlineWhoToFollowUserCell(cursor)) {
+          userCells.push(cursor);
+          cursor = cursor.previousElementSibling;
+        }
+        if (!userCells.length) continue;
+        markCell(cell);
+        userCells.forEach(markCell);
+        if (cursor && isInlineWhoToFollowHeadingCell(cursor, false)) markCell(cursor);
+        const after = cell.nextElementSibling;
+        if (after && isInlineWhoToFollowDividerCell(after)) markCell(after);
+      }
+
+      // 模式 2：当虚拟列表尚未滚出底部 connect_people 链接时，以“推荐关注”标题 + 紧邻 UserCell 锚定。
+      for (const cell of cells) {
+        if (!isInlineWhoToFollowHeadingCell(cell, true)) continue;
+        const userCells = [];
+        let cursor = cell.nextElementSibling;
+        while (cursor && userCells.length < 8 && isInlineWhoToFollowUserCell(cursor)) {
+          userCells.push(cursor);
+          cursor = cursor.nextElementSibling;
+        }
+        if (!userCells.length) continue;
+        markCell(cell);
+        userCells.forEach(markCell);
+        if (cursor && isInlineWhoToFollowConnectCell(cursor)) {
+          markCell(cursor);
+          const after = cursor.nextElementSibling;
+          if (after && isInlineWhoToFollowDividerCell(after)) markCell(after);
+        }
+      }
+    }
+
+    primary.querySelectorAll('.BetterX-who-to-follow-hidden').forEach((el) => {
+      if (!desired.has(el)) el.classList.remove('BetterX-who-to-follow-hidden');
+    });
+    for (const el of desired) {
+      if (!el.classList.contains('BetterX-who-to-follow-hidden')) el.classList.add('BetterX-who-to-follow-hidden');
+    }
+  }
+
   function sweepDismissWidgets(root = document) {
     const scope = root?.querySelectorAll ? root : document;
-    if (scope.closest?.('article, [data-testid="tweet"], #BetterX-root, [data-testid="primaryColumn"]')) {
-      // 正文和主列表不参与卡片识别；若 X 把曾标记过的节点移进正文，撤销旧标记。
+    if (scope.closest?.('article, [data-testid="tweet"], #BetterX-root')) {
+      // 正文和面板不参与卡片识别；若 X 把曾标记过的节点移进正文，撤销旧标记。
       for (const element of collectDismissMatches(scope, DISMISS_WIDGET_MARKED_SELECTOR)) {
         for (const rule of DISMISS_WIDGET_RULES) {
           if (element.classList.contains(rule.className)) {
@@ -78,10 +182,15 @@
       }
       return;
     }
+    if (scope.closest?.('[data-testid="primaryColumn"]')) {
+      if (state.settings.hideWhoToFollow) sweepInlineWhoToFollow(scope);
+      return;
+    }
     for (const rule of DISMISS_WIDGET_RULES) {
       if (!state.settings[rule.key]) continue;
       // X 可复用导航链接或卡片外壳；先撤销已不再对应原目标的标记。
       for (const container of collectDismissMatches(scope, `.${rule.className}`)) {
+        if (rule.key === 'hideWhoToFollow' && container.closest('[data-testid="primaryColumn"]')) continue;
         const marker = rule.bindings.get(container);
         if (marker?.isConnected && container.contains(marker) && rule.resolve(marker) === container) continue;
         container.classList.remove(rule.className);
@@ -94,6 +203,7 @@
         if (!container.classList.contains(rule.className)) container.classList.add(rule.className);
       }
     }
+    if (state.settings.hideWhoToFollow) sweepInlineWhoToFollow(scope);
   }
 
   function applyDismissWidgetHiding() {

@@ -151,6 +151,7 @@
     const scope = root && root.querySelectorAll ? root : document;
     if (scope === document) refreshAuthorLinks();
     if (state.settings.hideAds) sweepStandaloneAds(scope);
+    if (state.settings.hideWhoToFollow) sweepInlineWhoToFollow(scope);
     getArticlesFromScope(scope).forEach((article) => {
       if (state.settings.expandPostShortLinks) expandPostShortLinksInArticle(article);
       captureArticle(article);
