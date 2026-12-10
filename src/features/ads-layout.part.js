@@ -310,14 +310,20 @@
       }
     } else if (!autoWidth) {
       rules.push(`
-        .BetterX-layout-main { max-width: 100% !important; min-width: 0 !important; flex: 1 1 auto !important; }
+        .BetterX-layout-main {
+          width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+          flex: 1 1 0% !important;
+        }
+        .BetterX-layout-main > div {
+          width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+        }
         .BetterX-layout-row {
-          width: fit-content !important; max-width: 100% !important; min-width: 0 !important;
-          margin-inline: auto !important;
+          width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+          justify-content: center !important; margin-inline: auto !important;
         }
         .BetterX-layout-primary {
-          width: min(${timelineWidth}px, 100%) !important; max-width: 100% !important; min-width: 0 !important;
-          flex: 0 1 ${timelineWidth}px !important; margin-inline: auto !important;
+          width: auto !important; max-width: ${timelineWidth}px !important; min-width: 0 !important;
+          flex: 1 1 ${timelineWidth}px !important; margin-inline: auto !important;
         }
         @media (min-width: 500px) {
           .BetterX-layout-left-width-target { width: ${leftbarWidth}px !important; }

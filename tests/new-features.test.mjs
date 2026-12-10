@@ -170,8 +170,9 @@ function createHarness(extra = {}) {
     hideSidebar: false,
     expandCenter: false,
   });
-  assert.match(css, /\.BetterX-layout-row\s*\{[^}]*width:\s*fit-content\s*!important;[^}]*max-width:\s*100%\s*!important;/);
-  assert.match(css, /\.BetterX-layout-primary\s*\{[^}]*width:\s*min\(1400px,\s*100%\)\s*!important;[^}]*flex:\s*0 1 1400px\s*!important;/);
+  assert.match(css, /\.BetterX-layout-main > div\s*\{[^}]*width:\s*100%\s*!important;[^}]*max-width:\s*100%\s*!important;/);
+  assert.match(css, /\.BetterX-layout-row\s*\{[^}]*width:\s*100%\s*!important;[^}]*max-width:\s*100%\s*!important;/);
+  assert.match(css, /\.BetterX-layout-primary\s*\{[^}]*max-width:\s*1400px\s*!important;[^}]*flex:\s*1 1 1400px\s*!important;/);
   assert.match(css, /@media \(min-width: 500px\)/, 'Desktop leftbar width must be guarded for mobile viewports');
   assert.doesNotMatch(css, /translate\(200px,\s*200px\)/, 'Hidden drawers must not translate off-screen and cause horizontal overflow');
   assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
