@@ -448,6 +448,7 @@
     await window.__runNotificationSyncTests(api, check);
     await window.__runNotificationReconcileTests(api, check);
     await window.__runNotificationAccountTests(api, check);
+    await window.__runNewFeatureTests(api, check);
     await check('capture and navigation use the owning post when its permalink follows embedded content', async () => {
       const outer = articleFor('730001', 'Outer post');
       const inner = articleFor('730002', 'Embedded post');

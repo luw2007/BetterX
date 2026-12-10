@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { loadUserscript } from './helpers/userscript-harness.mjs';
+
+function createHarness(extra = {}) {
+  const menuItems = new Map();
+  let nextMenuId = 0;
+  let unregisters = 0;
+  const ctx = loadUserscript(`
+    normalizeTcoKey, registerPostShortUrl, harvestShortUrlsFromObject, harvestShortUrlsFromCard,
+    toAbsoluteXUrl, looksLikeTweetUrlText,
+    registerMenuCommands, refreshMenuCommands, toggleMenuSetting,
+    isWaterfallExcludedRoute, isInlineWhoToFollowExcludedRoute, buildLayoutCss
+  `, 'persistSettings = async () => {};', {
+    GM_registerMenuCommand(title, handler) {
+      const id = ++nextMenuId;
+      menuItems.set(id, { id, title, handler });
+      return id;
+    },
+    GM_unregisterMenuCommand(id) {
+      unregisters++;
+      menuItems.delete(id);
+    },
+    document: {
+      body: null,
+      cookie: '',
+      head: { appendChild() {} },
+      documentElement: { lang: 'zh-CN', classList: { toggle() {}, add() {}, remove() {} }, appendChild() {} },
+      getElementById: () => null,
+      createElement: () => ({ id: '', textContent: '', isConnected: false }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+    ...extra,
+  });
+  return { ctx, api: ctx.__test, menuItems, getUnregisters: () => unregisters };
+}
+
+// 1. Short link normalization, registry & protocol-relative URLs
+{
+  const { api } = createHarness();
+  assert.equal(api.normalizeTcoKey('http://T.CO/AbC123/'), 'https://t.co/AbC123');
+  assert.equal(api.normalizeTcoKey('https://t.co/a/b'), '');
+  assert.equal(api.normalizeTcoKey('https://example.com/abc'), '');
+
+  assert.equal(api.registerPostShortUrl('https://t.co/abc1', 'https://example.com/article?id=1'), true);
+  assert.equal(api.registerPostShortUrl('https://t.co/abc1', 'https://example.com/article?id=1'), false, 'Duplicate registration should be no-op');
+  assert.equal(api.registerPostShortUrl('https://t.co/abc2', 'https://t.co/loop'), false, 't.co -> t.co loop must be rejected');
+  assert.equal(api.registerPostShortUrl('https://t.co/abc3', 'javascript:alert(1)'), false, 'Unsafe scheme must be rejected');
+
+  api.harvestShortUrlsFromObject({
+    url: 'https://t.co/obj1',
+    expanded_url: 'https://docs.example.org/short',
+    unwound_url: 'https://docs.example.org/full-guide',
+  });
+  api.harvestShortUrlsFromCard(
+    { url: 'https://t.co/card1' },
+    [{ key: 'unified_card', value: { string_value: JSON.stringify({ destination_objects: { d1: { data: { url_data: { url: 'https://news.example.org/story' } } } } }) } }],
+  );
+  api.harvestShortUrlsFromCard(
+    { url: 'https://t.co/card2' },
+    [{ key: 'card_url', value: { string_value: 'https://blog.example.org/post' } }],
+  );
+  assert.equal(api.registerPostShortUrl('https://t.co/obj1', 'https://docs.example.org/full-guide'), false, 'unwound_url should take precedence');
+  assert.equal(api.registerPostShortUrl('https://t.co/card1', 'https://news.example.org/story'), false, 'unified_card destination URL should register');
+  assert.equal(api.registerPostShortUrl('https://t.co/card2', 'https://blog.example.org/post'), false, 'card_url should register');
+
+  assert.equal(api.toAbsoluteXUrl('//flow.google.com/path'), 'https://flow.google.com/path', 'Protocol-relative URL must resolve to https://');
+  assert.equal(api.toAbsoluteXUrl('/alice/status/123'), 'https://x.com/alice/status/123');
+  assert.equal(api.toAbsoluteXUrl('https://example.com/a'), 'https://example.com/a');
+  assert.equal(api.looksLikeTweetUrlText('example.com/foo…', 'https://example.com/foo/bar'), true);
+  assert.equal(api.looksLikeTweetUrlText('@alice', 'https://x.com/alice'), false);
+  assert.equal(api.looksLikeTweetUrlText('#AI', 'https://x.com/hashtag/AI'), false);
+}
+
+// 2. Tampermonkey menu commands registration, refresh, and dependency toggling
+{
+  const { api, menuItems, getUnregisters } = createHarness();
+  api.state.settings.layoutEnabled = false;
+  api.state.settings.layoutMasonry = false;
+  api.state.settings.compactMediaLayout = true;
+  api.state.settings.expandPostShortLinks = true;
+  api.registerMenuCommands();
+  const initialTitles = [...menuItems.values()].map((item) => item.title);
+  assert.ok(initialTitles.some((t) => t.includes('打开 / 关闭面板')), 'Panel toggle command missing');
+  assert.ok(initialTitles.some((t) => t.startsWith('[✓]') && t.includes('图文混排')), 'Enabled compactMediaLayout should show [✓]');
+  assert.ok(initialTitles.some((t) => t.startsWith('[ ]') && t.includes('双栏瀑布流')), 'Disabled layoutMasonry should show [ ]');
+
+  const countBefore = getUnregisters();
+  api.refreshMenuCommands(['theme']);
+  assert.equal(getUnregisters(), countBefore, 'Untracked setting should not re-register menu commands');
+
+  api.state.settings.compactMediaLayout = false;
+  api.refreshMenuCommands(['compactMediaLayout']);
+  assert.ok(getUnregisters() > countBefore, 'Tracked setting change should refresh menu commands');
+  const refreshedTitles = [...menuItems.values()].map((item) => item.title);
+  assert.ok(refreshedTitles.some((t) => t.startsWith('[ ]') && t.includes('图文混排')), 'Updated menu label should reflect off state');
+
+  // Toggling masonry from menu auto-enables layoutEnabled
+  const masonryCmd = [...menuItems.values()].find((item) => item.title.includes('双栏瀑布流'));
+  assert.ok(masonryCmd, 'Masonry menu command must exist');
+  masonryCmd.handler();
+  assert.equal(api.state.settings.layoutMasonry, true);
+  assert.equal(api.state.settings.layoutEnabled, true, 'Enabling masonry from menu must also enable layoutEnabled');
+}
+
+// 3. Waterfall & inline Who-to-follow route exclusions
+{
+  const { ctx, api } = createHarness();
+  const excludedWaterfall = [
+    ['/notifications', ''],
+    ['/notifications/mentions', ''],
+    ['/explore', ''],
+    ['/explore/tabs/for-you', ''],
+    ['/i/connect_people', ''],
+    ['/i/trends', ''],
+    ['/i/lists', ''],
+    ['/alice/lists', ''],
+    ['/alice/media', ''],
+    ['/alice/followers', ''],
+    ['/alice/following', ''],
+    ['/alice/status/12345', ''],
+    ['/compose/post', ''],
+    ['/search', '?q=ai&f=user'],
+  ];
+  for (const [pathname, search] of excludedWaterfall) {
+    ctx.location.pathname = pathname;
+    ctx.location.search = search;
+    assert.equal(api.isWaterfallExcludedRoute(), true, `Waterfall must exclude ${pathname}${search}`);
+  }
+  const allowedWaterfall = [
+    ['/home', ''],
+    ['/i/history', ''],
+    ['/i/lists/123456789', ''],
+    ['/search', '?q=ai&f=live'],
+    ['/alice', ''],
+  ];
+  for (const [pathname, search] of allowedWaterfall) {
+    ctx.location.pathname = pathname;
+    ctx.location.search = search;
+    assert.equal(api.isWaterfallExcludedRoute(), false, `Waterfall must allow ${pathname}${search}`);
+  }
+
+  const excludedWho = [
+    ['/alice/followers', ''],
+    ['/alice/following', ''],
+    ['/alice/verified_followers', ''],
+    ['/i/connect_people', ''],
+    ['/search', '?q=bob&f=user'],
+  ];
+  for (const [pathname, search] of excludedWho) {
+    ctx.location.pathname = pathname;
+    ctx.location.search = search;
+    assert.equal(api.isInlineWhoToFollowExcludedRoute(), true, `Inline Who-to-follow must exclude ${pathname}${search}`);
+  }
+  ctx.location.pathname = '/home';
+  ctx.location.search = '';
+  assert.equal(api.isInlineWhoToFollowExcludedRoute(), false);
+}
+
+// 4. Layout CSS clamps manual width to viewport and hides drawers without off-screen translation
+{
+  const { api } = createHarness();
+  api.state.settings.layoutHideMessageGrok = true;
+  const css = api.buildLayoutCss({
+    autoWidth: false,
+    timelineWidth: 1400,
+    leftbarWidth: 150,
+    effectiveLeftbarWidth: 150,
+    hideLeftbar: false,
+    hideSidebar: false,
+    expandCenter: false,
+  });
+  assert.match(css, /\.BetterX-layout-row\s*\{[^}]*width:\s*fit-content\s*!important;[^}]*max-width:\s*100%\s*!important;/);
+  assert.match(css, /\.BetterX-layout-primary\s*\{[^}]*width:\s*min\(1400px,\s*100%\)\s*!important;[^}]*flex:\s*0 1 1400px\s*!important;/);
+  assert.match(css, /@media \(min-width: 500px\)/, 'Desktop leftbar width must be guarded for mobile viewports');
+  assert.doesNotMatch(css, /translate\(200px,\s*200px\)/, 'Hidden drawers must not translate off-screen and cause horizontal overflow');
+  assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
+}
+
+console.log('New feature unit regressions passed: short links, menu commands, route guards and responsive layout CSS.');

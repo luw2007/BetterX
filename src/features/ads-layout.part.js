@@ -186,8 +186,10 @@
     if (hideSidebar) rules.push('[data-testid="sidebarColumn"] { display: none !important; }');
 
     // X 新版布局中只改 header 内层 div 不一定会释放左栏占位；手动模式同时约束外层 header。
+    // 仅在 >=500px 桌面/平板视口生效，避免手机窄屏被桌面左栏宽度侵占空间。
     if (!autoWidth && !hideLeftbar) {
       rules.push(`
+        @media (min-width: 500px) {
         header[role="banner"] {
           box-sizing: border-box !important;
           width: ${leftbarWidth}px !important;
@@ -228,9 +230,11 @@
         header[role="banner"] [data-testid="SideNav_NewTweet_Button"] > div[dir="ltr"] > div > span > div {
           height: auto !important; opacity: 1 !important;
         }
+        }
       `);
       if (leftbarWidth <= 120) {
         rules.push(`
+          @media (min-width: 500px) {
           /* 窄左栏使用图标模式；发帖按钮的图标不依赖 X 的视口断点。 */
           .BetterX-layout-left-width-target > div {
             padding-inline: 0 !important;
@@ -262,6 +266,7 @@
             background-color: currentColor;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/%3E%3C/svg%3E") center / contain no-repeat;
           }
+          }
         `);
       }
     }
@@ -292,24 +297,31 @@
             justify-content: flex-start !important;
             align-items: flex-start !important;
           }
-          header[role="banner"] {
-            box-sizing: border-box !important;
-            width: ${effectiveLeftbarWidth}px !important;
-            min-width: ${effectiveLeftbarWidth}px !important;
-            max-width: ${effectiveLeftbarWidth}px !important;
-            flex: 0 0 ${effectiveLeftbarWidth}px !important;
+          @media (min-width: 500px) {
+            header[role="banner"] {
+              box-sizing: border-box !important;
+              width: ${effectiveLeftbarWidth}px !important;
+              min-width: ${effectiveLeftbarWidth}px !important;
+              max-width: ${effectiveLeftbarWidth}px !important;
+              flex: 0 0 ${effectiveLeftbarWidth}px !important;
+            }
           }
         `);
       }
     } else if (!autoWidth) {
       rules.push(`
-        .BetterX-layout-main { max-width: none !important; min-width: 0 !important; flex: 1 1 auto !important; }
-        .BetterX-layout-row { width: max-content !important; max-width: none !important; margin-inline: auto !important; }
-        .BetterX-layout-primary {
-          width: ${timelineWidth}px !important; max-width: none !important;
-          flex: 0 0 ${timelineWidth}px !important; margin-inline: auto !important;
+        .BetterX-layout-main { max-width: 100% !important; min-width: 0 !important; flex: 1 1 auto !important; }
+        .BetterX-layout-row {
+          width: fit-content !important; max-width: 100% !important; min-width: 0 !important;
+          margin-inline: auto !important;
         }
-        .BetterX-layout-left-width-target { width: ${leftbarWidth}px !important; }
+        .BetterX-layout-primary {
+          width: min(${timelineWidth}px, 100%) !important; max-width: 100% !important; min-width: 0 !important;
+          flex: 0 1 ${timelineWidth}px !important; margin-inline: auto !important;
+        }
+        @media (min-width: 500px) {
+          .BetterX-layout-left-width-target { width: ${leftbarWidth}px !important; }
+        }
       `);
     }
     if (expandCenter || !autoWidth) {
@@ -332,7 +344,11 @@
       rules.push(`
         [data-testid="chat-drawer-root"], [data-testid="GrokDrawer"] {
           opacity: 0 !important; pointer-events: none !important;
-          transform: translate(200px, 200px) !important;
+          visibility: hidden !important; position: fixed !important;
+          left: 0 !important; top: 0 !important;
+          width: 0 !important; height: 0 !important;
+          max-width: 0 !important; max-height: 0 !important;
+          overflow: hidden !important;
         }
       `);
     }
@@ -382,7 +398,7 @@
   // X virtualizes rows using their measured heights. Each card contributes half its
   // height to the native scroll range; its content is shifted to the shorter lane.
   // Full-width timeline notices reunite the lanes without moving React-owned nodes.
-  const WATERFALL_EXCLUDED_PATH_RE = /(?:\/status\/|^\/(?:compose|notifications|explore)(?:\/|$)|^\/i\/(?:connect_people|trends)(?:\/|$)|\/(?:media|followers|following|verified_followers|followers_you_follow|subscribers|members)(?:\/|$))/i;
+  const WATERFALL_EXCLUDED_PATH_RE = /(?:\/status\/|^\/(?:compose|notifications|explore)(?:\/|$)|^\/i\/(?:connect_people|trends)(?:\/|$)|^\/i\/lists\/?$|^\/(?!i\/)[^/]+\/lists(?:\/|$)|\/(?:media|followers|following|verified_followers|followers_you_follow|subscribers|members)(?:\/|$))/i;
   function isWaterfallExcludedRoute() {
     if (WATERFALL_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
     if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {

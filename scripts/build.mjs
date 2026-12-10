@@ -41,6 +41,7 @@ const parts = [
   'src/download/download.part.js',
   'src/download/media-picker.part.js',
   'src/features/author-links.part.js',
+  'src/features/post-short-links.part.js',
   'src/features/post-links-markdown.part.js',
   'src/features/notification-reconcile.part.js',
   'src/features/screenshot-render.part.js',

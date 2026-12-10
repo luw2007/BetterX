@@ -406,8 +406,13 @@
         html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-inline-media-host > .BetterX-inline-media-box.BetterX-inline-media-card {
           max-width: 210px !important; max-height: 210px !important;
         }
-        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only {
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only:not(.BetterX-inline-media-card) {
           max-height: 240px !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only.BetterX-inline-media-card [data-testid="card.layoutLarge.media"],
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only.BetterX-inline-media-card [data-testid="article-cover-image"],
+        html.BetterX-compact-media-enabled .BetterX-waterfall article .BetterX-compact-media-only.BetterX-inline-media-card div:has(> div[style*="padding-bottom"]) {
+          max-height: 185px !important; overflow: hidden !important;
         }
       }
       .BetterX-mask-hidden { display: none !important; }

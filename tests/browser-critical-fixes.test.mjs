@@ -1,13 +1,39 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { instrumentUserscript } from './helpers/userscript-harness.mjs';
 
-const candidates = [process.env.BETTERX_BROWSER_PATH, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
+async function findPuppeteerChromeCandidates() {
+  const base = join(homedir(), '.cache', 'puppeteer', 'chrome');
+  try {
+    const versions = (await readdir(base)).sort().reverse();
+    return versions.flatMap((ver) => [
+      join(base, ver, 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+      join(base, ver, 'chrome-mac-x64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing'),
+      join(base, ver, 'chrome-linux64', 'chrome'),
+      join(base, ver, 'chrome-win64', 'chrome.exe'),
+    ]);
+  } catch { return []; }
+}
+
+const candidates = [
+  process.env.BETTERX_BROWSER_PATH,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/Applications/ego lite.app/Contents/MacOS/ego lite',
+  ...(await findPuppeteerChromeCandidates()),
+].filter(Boolean);
 let executable;
 for (const candidate of candidates) { try { await access(candidate); executable = candidate; break; } catch {} }
 assert.ok(executable, 'Set BETTERX_BROWSER_PATH to a Chromium/Chrome/Edge executable to run browser regressions');
@@ -24,7 +50,9 @@ const script = instrumentUserscript(`
   rememberNotificationSubscription, toggleNotificationSubscriptionPinned, removeRememberedNotificationSubscription,
   syncNotificationSubscriptions, updateNotificationSubscription, flushNotificationAccountPersistence,
   setSettingsPartial, applyAdultSpamFiltering,
-  applyDismissWidgetHiding,
+  applyDismissWidgetHiding, sweepInlineWhoToFollow,
+  registerPostShortUrl, applyPostShortLinks, restorePostShortLinks, buildPostMarkdown, injectCopyMarkdownButtons,
+  applyCompactMediaLayout, removeCompactMediaLayout, applyLayoutEnhancements,
   repositionBadge, refreshDownloadUi, toggleDownloadPopover, downloadJobs,
   registerMedia, injectDownloadButtons, handleDownloadClick, closeDownloadMediaPicker,
   pendingDownloadSelections, pendingDownloadStarts,
@@ -65,6 +93,7 @@ const badgeStartupScript = instrumentUserscript('boot', 'openDb=()=>new Promise(
 const notificationFixture = await readFile(new URL('./fixtures/notification-sync.browser.js', import.meta.url), 'utf8');
 const reconcileFixture = await readFile(new URL('./fixtures/notification-reconcile.browser.js', import.meta.url), 'utf8');
 const accountFixture = await readFile(new URL('./fixtures/notification-accounts.browser.js', import.meta.url), 'utf8');
+const newFeatureFixture = await readFile(new URL('./fixtures/new-features.browser.js', import.meta.url), 'utf8');
 const accountFrameHtml = await readFile(new URL('./fixtures/notification-account-frame.html', import.meta.url), 'utf8');
 const mobilePostMenu = await readFile(new URL('./fixtures/mobile-post-more.html', import.meta.url), 'utf8');
 const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BetterX critical regressions</title>
@@ -76,9 +105,9 @@ window.GM_getValue=(_key,fallback)=>fallback;window.GM_setValue=()=>{};window.GM
 document.cookie='twid=u%3D123;path=/';
 window.alert=message=>__alerts.push(message);window.confirm=()=>{__confirmCount++;return true;};
 addEventListener('error',event=>__browserErrors.push(String(event.error||event.message)));addEventListener('unhandledrejection',event=>__browserErrors.push(String(event.reason)));
-</script><script src="/userscript.js"></script><body><main role="main"><div data-testid="primaryColumn"></div></main><pre id="results">RUNNING</pre><script src="/download-fixture.js"></script><script src="/screenshot-fixture.js"></script><script src="/dismiss-fixture.js"></script><script src="/author-fixture.js"></script><script src="/badge-startup-fixture.js"></script><script src="/notification-fixture.js"></script><script src="/reconcile-fixture.js"></script><script src="/account-fixture.js"></script><script src="/fixture.js"></script></body></html>`;
+</script><script src="/userscript.js"></script><body><main role="main"><div data-testid="primaryColumn"></div></main><pre id="results">RUNNING</pre><script src="/download-fixture.js"></script><script src="/screenshot-fixture.js"></script><script src="/dismiss-fixture.js"></script><script src="/author-fixture.js"></script><script src="/badge-startup-fixture.js"></script><script src="/notification-fixture.js"></script><script src="/reconcile-fixture.js"></script><script src="/account-fixture.js"></script><script src="/new-features-fixture.js"></script><script src="/fixture.js"></script></body></html>`;
 const server = createServer((req, res) => {
-  const body = req.url === '/userscript.js' ? script : req.url?.startsWith('/account-frame.html?') ? accountFrameHtml : req.url === '/fixture.js' ? fixture : req.url === '/download-fixture.js' ? downloadFixture : req.url === '/screenshot-fixture.js' ? screenshotFixture : req.url === '/dismiss-fixture.js' ? dismissFixture : req.url === '/author-fixture.js' ? authorFixture : req.url === '/badge-startup-fixture.js' ? badgeStartupFixture : req.url === '/badge-startup.js' ? badgeStartupScript : req.url === '/notification-fixture.js' ? notificationFixture : req.url === '/reconcile-fixture.js' ? reconcileFixture : req.url === '/account-fixture.js' ? accountFixture : html;
+  const body = req.url === '/userscript.js' ? script : req.url?.startsWith('/account-frame.html?') ? accountFrameHtml : req.url === '/fixture.js' ? fixture : req.url === '/download-fixture.js' ? downloadFixture : req.url === '/screenshot-fixture.js' ? screenshotFixture : req.url === '/dismiss-fixture.js' ? dismissFixture : req.url === '/author-fixture.js' ? authorFixture : req.url === '/badge-startup-fixture.js' ? badgeStartupFixture : req.url === '/badge-startup.js' ? badgeStartupScript : req.url === '/notification-fixture.js' ? notificationFixture : req.url === '/reconcile-fixture.js' ? reconcileFixture : req.url === '/account-fixture.js' ? accountFixture : req.url === '/new-features-fixture.js' ? newFeatureFixture : html;
   res.setHeader('content-type', req.url?.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/html; charset=utf-8');
   res.end(body);
 });
@@ -94,8 +123,17 @@ try {
     await sleep(100);
   }
   assert.ok(port, 'Browser debugging endpoint did not start');
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, { headers: { connection: 'close' } })).json();
-  socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
+  let pageTarget;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, { headers: { connection: 'close' } })).json();
+      pageTarget = targets.find(target => target.type === 'page' && target.webSocketDebuggerUrl);
+      if (pageTarget) break;
+    } catch {}
+    await sleep(100);
+  }
+  assert.ok(pageTarget, 'Browser page debugging target did not appear');
+  socket = new WebSocket(pageTarget.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   let sequence = 0;
   const pending = new Map();
@@ -225,7 +263,7 @@ try {
   }catch(error){results.push({name:'native mobile touch opens the roleless More sheet and saves a PNG',passed:false,error:String(error.stack||error)});}
   finally{await send('Runtime.evaluate',{expression:'window.__nativeMobileScreenshot?.cleanup()'});}
   console.log(JSON.stringify(results, null, 2));
-  assert.equal(results.length, 49);
+  assert.equal(results.length, 54);
   assert.ok(results.every(result => result.passed), 'One or more browser regressions failed');
   const errors = await send('Runtime.evaluate', { expression: 'window.__browserErrors', returnByValue: true });
   assert.deepEqual(errors.result.value, [], 'Browser emitted unexpected errors');

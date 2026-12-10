@@ -1,234 +1,8 @@
-  // ── 帖子短链展开、链接不截断 & Markdown 复制 ─────────────────────────
-  const MAX_POST_SHORT_URL_ENTRIES = 5000;
-  const postShortUrlRegistry = new Map();
-  const expandedPostLinkOriginals = new WeakMap();
+  // ── 帖子 Markdown 复制（含长文 Articles 与引用帖） ──────────────────
   const copyMarkdownControlsByArticle = new WeakMap();
   const GENERIC_IMAGE_ALT_RE = /^(?:image|图像|圖片|画像|사진|photo|embedded video)$/i;
   const COPY_MARKDOWN_ICON = '<svg class="BetterX-copy-md-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   const COPY_MARKDOWN_DONE_ICON = '<svg class="BetterX-copy-md-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
-  let postShortLinksRefreshTimer = null;
-
-  function normalizeTcoKey(rawUrl) {
-    if (typeof rawUrl !== 'string' || !rawUrl) return '';
-    try {
-      const parsed = new URL(rawUrl.trim());
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
-      if (parsed.hostname.toLowerCase().replace(/\.$/, '') !== 't.co') return '';
-      const token = parsed.pathname.replace(/^\/+|\/+$/g, '');
-      if (!token || token.includes('/')) return '';
-      return `https://t.co/${token}`;
-    } catch { return ''; }
-  }
-
-  function schedulePostShortLinksRefresh() {
-    if (!state.settings.expandPostShortLinks || postShortLinksRefreshTimer !== null) return;
-    postShortLinksRefreshTimer = setTimeout(() => {
-      postShortLinksRefreshTimer = null;
-      if (state.settings.expandPostShortLinks && document.body) applyPostShortLinks(document);
-    }, 120);
-  }
-
-  function registerPostShortUrl(shortUrl, expandedUrl) {
-    const key = normalizeTcoKey(shortUrl);
-    if (!key) return false;
-    const target = normalizeAuthorLinkUrl(expandedUrl);
-    if (!target || normalizeTcoKey(target)) return false;
-    const prev = postShortUrlRegistry.get(key);
-    if (prev === target) return false;
-    if (postShortUrlRegistry.has(key)) postShortUrlRegistry.delete(key);
-    postShortUrlRegistry.set(key, target);
-    while (postShortUrlRegistry.size > MAX_POST_SHORT_URL_ENTRIES) {
-      postShortUrlRegistry.delete(postShortUrlRegistry.keys().next().value);
-    }
-    schedulePostShortLinksRefresh();
-    return true;
-  }
-
-  function harvestShortUrlsFromObject(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return;
-    if (typeof value.url === 'string' && value.url.includes('t.co/')) {
-      const expanded = value.unwound_url || value.expanded_url;
-      if (typeof expanded === 'string') registerPostShortUrl(value.url, expanded);
-    }
-  }
-
-  function harvestShortUrlsFromCard(legacy, entries) {
-    if (!legacy || typeof legacy !== 'object') return;
-    const shortUrl = typeof legacy.url === 'string' ? legacy.url : '';
-    const tcoKey = normalizeTcoKey(shortUrl);
-    if (!tcoKey || !Array.isArray(entries)) return;
-    let candidate = '';
-    for (const entry of entries) {
-      const key = entry?.key || '';
-      const sv = entry?.value?.string_value;
-      if (!sv || typeof sv !== 'string') continue;
-      if (key === 'unified_card') {
-        try {
-          const uc = JSON.parse(sv);
-          const destinations = uc?.destination_objects && typeof uc.destination_objects === 'object'
-            ? Object.values(uc.destination_objects) : [];
-          for (const dest of destinations) {
-            const url = dest?.data?.url_data?.url;
-            if (typeof url === 'string' && !normalizeTcoKey(url) && normalizeAuthorLinkUrl(url)) {
-              candidate = url;
-              break;
-            }
-          }
-        } catch {}
-      } else if (/^(?:card_url|website_url|app_url|destination_url)$/i.test(key) && !normalizeTcoKey(sv)) {
-        if (normalizeAuthorLinkUrl(sv)) candidate = sv;
-      }
-      if (candidate) break;
-    }
-    if (candidate) registerPostShortUrl(shortUrl, candidate);
-  }
-
-  function getPlainAnchorText(anchor) {
-    return String(anchor?.textContent || '').replace(/\s+/g, ' ').trim();
-  }
-
-  function resolveExpandedPostUrl(rawHref, anchorEl) {
-    const href = String(rawHref || '').trim();
-    const tcoKey = normalizeTcoKey(href);
-    if (tcoKey) {
-      const mapped = postShortUrlRegistry.get(tcoKey);
-      if (mapped) return mapped;
-      const cached = getCachedShortLink(tcoKey) || getCachedShortLink(href);
-      if (cached) return cached;
-      const titleUrl = normalizeAuthorLinkUrl(anchorEl?.getAttribute?.('title') || '');
-      if (titleUrl && !normalizeTcoKey(titleUrl)) return titleUrl;
-      const text = getPlainAnchorText(anchorEl);
-      if (text && !text.endsWith('…') && !text.endsWith('...')) {
-        const fromText = normalizeAuthorLinkUrl(/^https?:\/\//i.test(text) ? text : '');
-        if (fromText && !normalizeTcoKey(fromText)) return fromText;
-      }
-      return '';
-    }
-    return normalizeAuthorLinkUrl(href);
-  }
-
-  function toAbsoluteXUrl(rawHref) {
-    const href = String(rawHref || '').trim();
-    if (!href) return '';
-    if (/^https?:\/\//i.test(href)) return normalizeAuthorLinkUrl(href) || href;
-    if (href.startsWith('/')) return `https://x.com${href}`;
-    return '';
-  }
-
-  function looksLikeTweetUrlText(text, targetUrl) {
-    const clean = String(text || '').trim();
-    if (!clean) return true;
-    if (clean.startsWith('@') || clean.startsWith('#') || clean.startsWith('$')) return false;
-    if (/^https?:\/\//i.test(clean)) return true;
-    if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|\?|#|…|\.\.\.|$)/i.test(clean)) return true;
-    if (targetUrl) {
-      try {
-        const host = new URL(targetUrl).hostname.replace(/^www\./i, '').toLowerCase();
-        if (host && clean.toLowerCase().startsWith(host)) return true;
-      } catch {}
-    }
-    return false;
-  }
-
-  function isInlineTextUrlAnchor(anchor) {
-    if (!anchor || !anchor.closest) return false;
-    if (!anchor.closest('[data-testid="tweetText"]')) return false;
-    return !anchor.querySelector('img, svg, video, div, figure, picture');
-  }
-
-  function getOriginalAnchorState(anchor) {
-    const currentHref = anchor.getAttribute('href') || '';
-    const existing = expandedPostLinkOriginals.get(anchor);
-    if (existing && (currentHref === existing.appliedHref || currentHref === existing.origHref)) {
-      return existing;
-    }
-    const fresh = {
-      origHref: currentHref,
-      origTitle: anchor.getAttribute('title'),
-      origHtml: anchor.innerHTML,
-      origText: getPlainAnchorText(anchor),
-      appliedHref: currentHref,
-      appliedText: null,
-    };
-    expandedPostLinkOriginals.set(anchor, fresh);
-    return fresh;
-  }
-
-  function expandPostShortLinksInArticle(article) {
-    if (!state.settings.expandPostShortLinks || !article || !article.querySelectorAll) return;
-    if (article.closest('#BetterX-root') || isDownloadExcludedArticle(article)) return;
-    getPostElements(article, 'a[href]').forEach((anchor) => {
-      if (anchor.closest('.BetterX-author-links, .BetterX-download-controls, .BetterX-copy-md-controls')) return;
-      const rec = getOriginalAnchorState(anchor);
-      const tcoKey = normalizeTcoKey(rec.origHref);
-      const inlineUrlAnchor = isInlineTextUrlAnchor(anchor);
-
-      if (tcoKey) {
-        const expanded = resolveExpandedPostUrl(rec.origHref, anchor);
-        if (expanded) {
-          if (anchor.getAttribute('href') !== expanded) anchor.setAttribute('href', expanded);
-          anchor.setAttribute('data-betterx-short-link', rec.origHref);
-          if (!rec.origTitle || normalizeTcoKey(rec.origTitle)) anchor.setAttribute('title', expanded);
-          rec.appliedHref = expanded;
-          if (inlineUrlAnchor && looksLikeTweetUrlText(rec.origText, expanded)) {
-            if (anchor.textContent !== expanded) anchor.textContent = expanded;
-            anchor.classList.add('BetterX-expanded-link');
-            rec.appliedText = expanded;
-          }
-        } else if (inlineUrlAnchor) {
-          anchor.classList.add('BetterX-untruncated-link');
-        }
-        return;
-      }
-
-      // 非 t.co 链接（例如 x.com 内部链接）在正文中同样可能被 X 截断显示为省略号；完整展示原地址方便复制。
-      if (inlineUrlAnchor) {
-        const fullUrl = toAbsoluteXUrl(rec.origHref);
-        if (fullUrl && looksLikeTweetUrlText(rec.origText, fullUrl)
-            && (rec.origText.endsWith('…') || rec.origText.endsWith('...') || anchor.querySelector('span[aria-hidden="true"]'))) {
-          anchor.setAttribute('data-betterx-short-link', rec.origHref);
-          if (!rec.origTitle) anchor.setAttribute('title', fullUrl);
-          if (anchor.textContent !== fullUrl) anchor.textContent = fullUrl;
-          anchor.classList.add('BetterX-expanded-link');
-          rec.appliedText = fullUrl;
-        } else {
-          anchor.classList.add('BetterX-untruncated-link');
-        }
-      }
-    });
-  }
-
-  function restorePostShortLinks(root = document) {
-    if (document.documentElement) document.documentElement.classList.remove('BetterX-expand-short-links');
-    const scope = root && root.querySelectorAll ? root : document;
-    scope.querySelectorAll('a[data-betterx-short-link], a.BetterX-expanded-link, a.BetterX-untruncated-link').forEach((anchor) => {
-      const rec = expandedPostLinkOriginals.get(anchor);
-      if (rec) {
-        if (rec.origHref && anchor.getAttribute('href') === rec.appliedHref) {
-          anchor.setAttribute('href', rec.origHref);
-        }
-        if (rec.origTitle === null) anchor.removeAttribute('title');
-        else if (typeof rec.origTitle === 'string') anchor.setAttribute('title', rec.origTitle);
-        if (rec.appliedText !== null && anchor.textContent === rec.appliedText) {
-          anchor.innerHTML = rec.origHtml;
-        }
-        expandedPostLinkOriginals.delete(anchor);
-      }
-      anchor.removeAttribute('data-betterx-short-link');
-      anchor.classList.remove('BetterX-expanded-link', 'BetterX-untruncated-link');
-    });
-  }
-
-  function applyPostShortLinks(scope = document) {
-    if (!document.documentElement) return;
-    const enabled = !!state.settings.expandPostShortLinks;
-    document.documentElement.classList.toggle('BetterX-expand-short-links', enabled);
-    if (!enabled) {
-      restorePostShortLinks(scope);
-      return;
-    }
-    getArticlesFromScope(scope).forEach(expandPostShortLinksInArticle);
-  }
 
   function escapeMarkdownLabel(text) {
     return String(text || '').replace(/([\[\]\\])/g, '\\$1').replace(/\s+/g, ' ').trim();
@@ -256,7 +30,11 @@
     if (node.nodeType !== 1) return '';
     const tag = node.tagName.toUpperCase();
     if (tag === 'BR') return '\n';
-    if (tag === 'IMG') return node.getAttribute('alt') || '';
+    if (tag === 'IMG') {
+      const src = node.currentSrc || node.getAttribute('src') || '';
+      if (/pbs\.twimg\.com\/media\//i.test(src)) return '';
+      return node.getAttribute('alt') || '';
+    }
     if (tag === 'A') {
       const rec = expandedPostLinkOriginals.get(node);
       const rawHref = rec ? rec.origHref : (node.getAttribute('href') || '');
@@ -359,15 +137,133 @@
   }
 
   function findQuotedTweetContainer(article) {
-    const nestedArticle = [...article.querySelectorAll('article')].find((el) => el !== article);
+    const nestedArticle = [...article.querySelectorAll('article')].find((el) => (
+      el !== article && !isArticleReadView(el)
+    ));
     if (nestedArticle) return { node: nestedArticle, isArticle: true };
     const explicit = article.querySelector('[data-testid="quoteTweet"], [data-testid="quoteTweetContainer"]');
     if (explicit) return { node: explicit, isArticle: false };
     const roleLinks = [...article.querySelectorAll('div[role="link"][tabindex="0"]')].filter((el) => (
-      el.closest('article') === article && el.querySelector('[data-testid="User-Name"]')
+      el.closest('article') === article && !isArticleReadView(el) && el.querySelector('[data-testid="User-Name"]')
       && (el.querySelector('[data-testid="tweetText"]') || el.querySelector('[data-testid="tweetPhoto"]') || el.querySelector('video'))
     ));
     return roleLinks[0] ? { node: roleLinks[0], isArticle: false } : null;
+  }
+
+  function extractArticleReadViewMarkdown(article, seenUrls, seenPhotos) {
+    const readView = article.querySelector('[data-testid="twitterArticleReadView"]');
+    if (!readView) return '';
+    const parts = [];
+    const title = (readView.querySelector('[data-testid="twitter-article-title"]')?.innerText
+      || readView.querySelector('[data-testid="twitter-article-title"]')?.textContent || '').trim();
+    if (title) parts.push(`# ${title}`);
+
+    const richText = readView.querySelector('[data-testid="twitterArticleRichTextView"], [data-testid="longformRichTextComponent"]');
+    const addInlineImage = (img, fallbackAlt) => {
+      const src = img.currentSrc || img.src || '';
+      if (!src || /profile_images|emoji/i.test(src) || AGE_PLACEHOLDER_RE.test(src)) return '';
+      const key = photoKey(src);
+      if (seenPhotos.has(key)) return '';
+      seenPhotos.add(key);
+      const url = /pbs\.twimg\.com\/media\//.test(src) ? upgradePhoto(src) : src;
+      const alt = String(img.getAttribute('alt') || '').trim();
+      const label = alt && !GENERIC_IMAGE_ALT_RE.test(alt) ? escapeMarkdownLabel(alt) : fallbackAlt;
+      return `![${label}](${url})`;
+    };
+
+    // 封面图（位于正文富文本容器之外）
+    const coverImgs = [...readView.querySelectorAll('[data-testid="article-cover-image"] img, [data-testid="tweetPhoto"] img, img[src*="pbs.twimg.com/media/"]')]
+      .filter((img) => !richText || !richText.contains(img));
+    for (const img of coverImgs) {
+      const md = addInlineImage(img, 'article-cover');
+      if (md) parts.push(md);
+    }
+
+    if (richText) {
+      let imageIndex = 0;
+      const rawBlocks = [...richText.querySelectorAll('[data-block="true"], h1, h2, h3, blockquote, pre, li, section')];
+      const topBlocks = rawBlocks.filter((el) => {
+        let cur = el.parentElement;
+        while (cur && cur !== richText) {
+          if (cur.matches?.('[data-block="true"], h1, h2, h3, blockquote, pre, li, section')) return false;
+          cur = cur.parentElement;
+        }
+        return true;
+      });
+      for (const block of topBlocks) {
+        const tag = block.tagName.toUpperCase();
+        const cls = typeof block.className === 'string' ? block.className : '';
+        const blockImgs = [...block.querySelectorAll('img[src*="pbs.twimg.com/"]')];
+        const imgLines = [];
+        for (const img of blockImgs) {
+          const md = addInlineImage(img, `article-image-${++imageIndex}`);
+          if (md) imgLines.push(md);
+        }
+        if (tag === 'PRE' || /\blongform-code-block\b/.test(cls)) {
+          const code = (block.innerText || block.textContent || '').replace(/\n+$/, '');
+          if (code.trim()) parts.push(`\`\`\`\n${code}\n\`\`\``);
+          continue;
+        }
+        const text = serializeTweetNodeToMarkdown(block, seenUrls).replace(/\n{3,}/g, '\n\n').trim();
+        if (text) {
+          if (tag === 'H1' || /\blongform-header-one\b/.test(cls)) parts.push(`# ${text.replace(/\s*\n+\s*/g, ' ')}`);
+          else if (tag === 'H2' || /\blongform-header-two\b/.test(cls)) parts.push(`## ${text.replace(/\s*\n+\s*/g, ' ')}`);
+          else if (tag === 'H3' || /\blongform-header-three\b/.test(cls)) parts.push(`### ${text.replace(/\s*\n+\s*/g, ' ')}`);
+          else if (tag === 'BLOCKQUOTE' || /\blongform-blockquote\b/.test(cls)) {
+            parts.push(text.split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n'));
+          } else if (tag === 'LI' || /\blongform-(?:unordered|ordered)-list-item\b/.test(cls)) {
+            const prefix = /\blongform-ordered-list-item\b/.test(cls) || block.parentElement?.tagName === 'OL' ? '1. ' : '- ';
+            parts.push(`${prefix}${text.replace(/\n+/g, '\n  ')}`);
+          } else {
+            parts.push(text);
+          }
+        }
+        if (imgLines.length) parts.push(imgLines.join('\n'));
+      }
+      if (!topBlocks.length) {
+        const fallbackText = serializeTweetNodeToMarkdown(richText, seenUrls).replace(/\n{3,}/g, '\n\n').trim();
+        if (fallbackText) parts.push(fallbackText);
+      }
+    }
+    return parts.filter(Boolean).join('\n\n');
+  }
+
+  function extractArticlePreviewCardMarkdown(article, seenPhotos) {
+    const cover = getPostElements(article, '[data-testid="article-cover-image"]')[0];
+    if (!cover) return { text: '', images: [] };
+    const images = [];
+    cover.querySelectorAll('img[src*="pbs.twimg.com/"]').forEach((img) => {
+      const src = img.currentSrc || img.src || '';
+      if (!src || /profile_images|emoji/i.test(src) || AGE_PLACEHOLDER_RE.test(src)) return;
+      const key = photoKey(src);
+      if (seenPhotos.has(key)) return;
+      seenPhotos.add(key);
+      const url = /pbs\.twimg\.com\/media\//.test(src) ? upgradePhoto(src) : src;
+      const alt = String(img.getAttribute('alt') || '').trim();
+      const label = alt && !GENERIC_IMAGE_ALT_RE.test(alt) ? escapeMarkdownLabel(alt) : 'article-cover';
+      images.push(`![${label}](${url})`);
+    });
+    let cardBox = cover.parentElement;
+    while (cardBox && cardBox !== article) {
+      if (cardBox.querySelector('[data-testid="User-Name"], [role="group"]')) {
+        cardBox = null;
+        break;
+      }
+      const raw = (cardBox.innerText || cardBox.textContent || '').trim();
+      if (raw.length > 10) break;
+      cardBox = cardBox.parentElement;
+    }
+    if (!cardBox) return { text: '', images };
+    const lines = uniqueStrings(
+      (cardBox.innerText || cardBox.textContent || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter((s) => s && !/^(?:文章|Article|記事|아티클)$/i.test(s))
+    );
+    if (!lines.length) return { text: '', images };
+    const [headline, ...rest] = lines;
+    const text = [`### ${headline}`, ...rest].join('\n\n');
+    return { text, images };
   }
 
   function buildQuotedTweetMarkdown(quoteInfo) {
@@ -463,6 +359,17 @@
       .join('\n\n');
     if (body) sections.push(body);
 
+    // X 长文 Articles（详情页全文或时间线长文预览卡片）
+    const articleReadMd = extractArticleReadViewMarkdown(article, seenUrls, seenPhotos);
+    let articlePreviewImages = [];
+    if (articleReadMd) {
+      sections.push(articleReadMd);
+    } else if (!body) {
+      const preview = extractArticlePreviewCardMarkdown(article, seenPhotos);
+      if (preview.text) sections.push(preview.text);
+      articlePreviewImages = preview.images;
+    }
+
     // 媒体（原图 + GIF + 视频）
     const media = collectMedia(article, statusId);
     const domAlts = collectDomImageAlts(article, article);
@@ -502,7 +409,7 @@
     // 卡片链接与卡片预览图
     const cardData = extractCardDataForMarkdown(article, seenUrls, seenPhotos, article, quoteNode);
     if (cardData.links.length) sections.push(cardData.links.join('\n'));
-    const allMediaLines = [...mediaLines, ...cardData.images];
+    const allMediaLines = [...articlePreviewImages, ...mediaLines, ...cardData.images];
     if (allMediaLines.length) sections.push(allMediaLines.join('\n'));
 
     // 引用帖
@@ -596,7 +503,7 @@
     const descendants = includeNested ? root.querySelectorAll('article') : [];
     const articles = root.matches?.('article') ? [root, ...descendants] : descendants;
     articles.forEach((article) => {
-      if (article.closest('#BetterX-root') || isDownloadExcludedArticle(article)) return;
+      if (article.closest('#BetterX-root') || isDownloadExcludedArticle(article) || isArticleReadView(article)) return;
       const statusId = getDownloadPostIdentity(article).id;
       const bound = copyMarkdownControlsByArticle.get(article);
       const intact = bound && bound.controls.childElementCount === 1 && bound.button.parentElement === bound.controls;

@@ -157,7 +157,8 @@
 
   function compactMediaInArticle(article) {
     if (!state.settings.compactMediaLayout || !article || !article.querySelectorAll) return;
-    if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)) return;
+    if (article.closest('#BetterX-root') || article.closest('[role="dialog"]') || isDownloadExcludedArticle(article)
+        || article.matches?.('[data-testid="twitterArticleReadView"]') || article.closest?.('[data-testid="twitterArticleReadView"]')) return;
     if (/^\/compose(?:\/|$)/.test(location.pathname)) return;
     if (isFocalDetailTweet(article)) {
       clearCompactMediaClasses(article);
