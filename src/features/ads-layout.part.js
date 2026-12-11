@@ -149,6 +149,20 @@
     const rules = [
       '.BetterX-layout-clean-hidden, .BetterX-layout-showmore-hidden { display: none !important; }',
     ];
+    const sidebarHidden = '.BetterX-whatsnew-hidden, .BetterX-who-to-follow-hidden, .BetterX-layout-clean-hidden, .BetterX-ad-hidden, .BetterX-nfl-hidden';
+    const visibleSidebarWidget = `:is(section, nav, [role="region"], [data-testid="super-upsell-UpsellCardRenderProperties"]):not(${sidebarHidden}, :is(${sidebarHidden}) *)`;
+    const collapseEmptySidebarCss = `
+            .BetterX-layout-outer-grid > .BetterX-layout-row:has(> .BetterX-layout-sidebar):not(:has(> .BetterX-layout-sidebar ${visibleSidebarWidget})) {
+              grid-template-columns: minmax(0, 1fr) 0px !important;
+              & > .BetterX-layout-sidebar {
+                width: 0 !important; min-width: 0 !important; max-width: 0 !important;
+                overflow-x: clip !important;
+                & > div:not(:has(> div > form[role="search"])),
+                & > div > div:not(:has(> div > form[role="search"])) {
+                  width: 0 !important; min-width: 0 !important; padding: 0 !important;
+                }
+              }
+            }`;
     if (!hideSidebar) rules.push(`
       @supports (left: anchor(left)) {
         [data-testid="primaryColumn"]:has(~ [data-testid="sidebarColumn"] .r-1xcajam.r-ipm5af form[role="search"]) {
@@ -417,7 +431,7 @@
           @media (min-width: 1024px) {
             .BetterX-layout-outer-grid > .BetterX-layout-row {
               grid-template-columns: minmax(0, 1fr) minmax(280px, 424px) !important;
-            }
+            }${collapseEmptySidebarCss}
           }
         `);
       }
@@ -429,6 +443,11 @@
           min-width: 0 !important;
           --x-main-column-width: min(${timelineWidth}px, 100%) !important;
           --x-timeline-max-width: min(${timelineWidth}px, 100%) !important;
+        }
+        @media (min-width: 1024px) {
+          .BetterX-layout-shell:has(.BetterX-layout-sidebar):not(:has(.BetterX-layout-sidebar ${visibleSidebarWidget})) {
+            max-width: min(100%, ${leftbarWidth + timelineWidth}px) !important;
+          }
         }
         .BetterX-layout-outer-grid {
           width: 100% !important; max-width: 100% !important; min-width: 0 !important;
@@ -455,8 +474,13 @@
         }
         @media (min-width: 1024px) {
           .BetterX-layout-outer-grid > .BetterX-layout-row {
-            grid-template-columns: minmax(0, ${timelineWidth}px) minmax(0, 424px) !important;
-          }
+            grid-template-columns: minmax(0, ${timelineWidth}px) minmax(0, 1fr) !important;
+          }${collapseEmptySidebarCss}
+        }
+        .BetterX-layout-sidebar {
+          box-sizing: border-box !important;
+          width: 100% !important; min-width: 0 !important; max-width: 424px !important;
+          overflow-x: clip !important;
         }
         .BetterX-layout-primary {
           width: auto !important; max-width: ${timelineWidth}px !important; min-width: 0 !important;

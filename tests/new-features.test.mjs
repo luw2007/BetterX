@@ -181,6 +181,8 @@ function createHarness(extra = {}) {
   assert.match(css, /main ~ aside div:has\(> div > form\[role="search"\]\)/);
   assert.match(css, /\.BetterX-layout-left-col\s*\{[^}]*width:\s*150px\s*!important;/);
   assert.match(css, /main\.BetterX-layout-primary\s*\{[^}]*max-width:\s*min\(1400px,\s*100%\)\s*!important;/);
+  assert.match(css, /\.BetterX-layout-outer-grid > \.BetterX-layout-row\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1400px\)\s*minmax\(0,\s*1fr\)\s*!important;/, 'Manual timelineWidth should take priority over right sidebar track');
+  assert.match(css, /\.BetterX-layout-shell:has\(\.BetterX-layout-sidebar\):not\(:has\(\.BetterX-layout-sidebar /, 'Empty sidebar should drop +424px shell width reserve without nesting :has()');
 
   const narrowLeftCss = api.buildLayoutCss({
     autoWidth: false,

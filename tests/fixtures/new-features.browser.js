@@ -453,7 +453,37 @@
         assert(getComputedStyle(newDock).visibility === 'hidden' && newDock.getBoundingClientRect().width === 0, 'New X Grok/Chat dock window was not hidden');
         assert(document.documentElement.scrollWidth - window.innerWidth <= 1, 'New X hideLeftbar caused horizontal overflow');
 
-        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true };
+        // Manual timelineWidth mode prioritizes main column and collapses empty aside via valid non-nested :has() CSS
+        api.applySettingsSnapshot({
+          ...api.state.settings,
+          layoutAutoWidth: false,
+          timelineWidth: 1900,
+          leftbarWidth: 150,
+          layoutHideLeftbar: false,
+          layoutHideSidebar: false,
+          hideWhatsHappening: true,
+          hideWhoToFollow: true,
+          layoutCleanNavigation: true,
+        });
+        api.applyLayoutEnhancements();
+        api.applyDismissWidgetHiding();
+        await nextFrame();
+        const layoutStyle = document.getElementById('BetterX-layout-style');
+        const media1024 = [...(layoutStyle?.sheet?.cssRules || [])].filter((r) => r.conditionText === '(min-width: 1024px)');
+        const shellCollapseRule = media1024.flatMap((r) => [...r.cssRules]).find((r) => r.selectorText?.includes('.BetterX-layout-shell:has('));
+        const rowCollapseRule = media1024.flatMap((r) => [...r.cssRules]).find((r) => r.selectorText?.includes('.BetterX-layout-row:has('));
+        assert(shellCollapseRule && rowCollapseRule, 'Empty-sidebar @media(min-width:1024px) rules failed to parse in Chromium CSSOM');
+        const newRow = appFrame.querySelector('.content-row');
+        assert(appFrame.matches(shellCollapseRule.selectorText), 'Empty New X <aside> should match shell width-collapse selector');
+        assert(newRow.matches(rowCollapseRule.selectorText), 'Empty New X <aside> should match row 0px-sidebar selector');
+        // Unhiding a sidebar card should immediately disengage the empty-sidebar collapse rules
+        appFrame.querySelector('#new-whats-new').classList.remove('BetterX-whatsnew-hidden');
+        assert(!appFrame.matches(shellCollapseRule.selectorText), 'Visible sidebar card must keep shell sidebar width');
+        assert(!newRow.matches(rowCollapseRule.selectorText), 'Visible sidebar card must keep row sidebar track');
+        appFrame.querySelector('#new-whats-new').classList.add('BetterX-whatsnew-hidden');
+        assert(document.documentElement.scrollWidth - window.innerWidth <= 1, 'New X manual timelineWidth caused horizontal overflow');
+
+        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true, manualWidthCollapse: true };
       } finally {
         appFrame.remove();
         if (legacyPrimary && legacyPrimaryParent) legacyPrimaryParent.insertBefore(legacyPrimary, legacyPrimaryNext || null);
