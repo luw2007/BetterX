@@ -16,7 +16,7 @@
   ]);
   const LAYOUT_FOOTER_LABELS = new Set(['页脚', '頁尾', 'Footer', 'フッター', '바닥글']);
   const LAYOUT_SHOW_MORE_LABELS = new Set(['显示更多', '顯示更多', 'Show more', 'さらに表示', '더 보기']);
-  const LAYOUT_STRUCTURE_SELECTOR = 'main, header[role="banner"], [data-testid="primaryColumn"], aside';
+  const LAYOUT_STRUCTURE_SELECTOR = 'main, header[role="banner"], [data-testid="primaryColumn"], aside, nav:not(.BetterX-media-grid)';
   const LAYOUT_STRUCTURE_CLASSES = [
     'BetterX-layout-primary', 'BetterX-layout-row', 'BetterX-layout-main',
     'BetterX-layout-shell', 'BetterX-layout-left-width-target',
@@ -252,13 +252,31 @@
         }
       }
       .BetterX-waterfall > [data-testid="cellInnerDiv"] > div,
-      .BetterX-waterfall > li > div {
+      .BetterX-waterfall > li > div,
+      .BetterX-waterfall > li > .BetterX-long-toggle {
         flex: none !important; translate: 0 var(--bx-lane-y, 0px);
+      }
+      .BetterX-waterfall > li.BetterX-waterfall-empty,
+      .BetterX-waterfall > [data-testid="cellInnerDiv"].BetterX-waterfall-empty,
+      html.BetterX-hide-reposts .BetterX-waterfall > li:has(> [role="article"].BetterX-repost-hidden),
+      html.BetterX-hide-reposts .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article.BetterX-repost-hidden),
+      .BetterX-waterfall > li:has(> [role="article"].BetterX-adult-spam-hidden),
+      .BetterX-waterfall > li:has(.BetterX-ad-hidden, .BetterX-ad-collapsed) {
+        height: 0 !important; min-height: 0 !important;
       }
       .BetterX-waterfall article[data-testid="tweet"],
       .BetterX-waterfall > li.BetterX-waterfall-card > [role="article"] {
         border-radius: 14px; outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
         outline-offset: -1px;
+      }
+      .BetterX-waterfall > li.BetterX-waterfall-card:has(> .BetterX-long-toggle) > [role="article"] {
+        border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+      }
+      .BetterX-waterfall > li.BetterX-waterfall-card > .BetterX-long-toggle {
+        border-radius: 0 0 14px 14px;
+        outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+        outline-offset: -1px;
+        background: color-mix(in srgb, currentColor 4%, transparent);
       }
     `);
 
@@ -330,6 +348,16 @@
         }
         }
       `);
+      if (leftbarWidth > 120 && leftbarWidth <= 190) {
+        rules.push(`
+          @media (min-width: 500px) {
+            .BetterX-layout-left-width-target nav a,
+            .BetterX-layout-left-width-target nav button {
+              padding-inline: 10px !important; gap: 10px !important;
+            }
+          }
+        `);
+      }
       if (leftbarWidth <= 120) {
         rules.push(`
           @media (min-width: 500px) {
@@ -539,7 +567,8 @@
   }
 
   function layoutRootAffectsStructure(root) {
-    return !!(root && (root.matches?.(LAYOUT_STRUCTURE_SELECTOR) || root.querySelector?.(LAYOUT_STRUCTURE_SELECTOR)));
+    if (!root || root.closest?.('article, #BetterX-root')) return false;
+    return !!(root.matches?.(LAYOUT_STRUCTURE_SELECTOR) || root.querySelector?.(LAYOUT_STRUCTURE_SELECTOR));
   }
 
   function applyLayoutDomCleanup(root = document) {
@@ -580,6 +609,7 @@
 
   function applyLayoutEnhancements() {
     if (!document.documentElement) return;
+    syncMediaLightboxRoot();
     const style = ensureLayoutStyle();
     if (!layoutEnhancementsActive()) {
       style.textContent = '';

@@ -11,7 +11,9 @@ function createHarness(extra = {}) {
     registerMenuCommands, refreshMenuCommands, toggleMenuSetting,
     isWaterfallExcludedRoute, isInlineWhoToFollowExcludedRoute, buildLayoutCss,
     formatMetricCount, extractLeadingMetricToken, extractMetricFromGroupLabel, derivePostTitle,
-    getPostElementText, extractAuthor
+    getPostElementText, extractAuthor,
+    syncRepostHidingRoot, syncQuickComposeHidingRoot, syncMediaLightboxRoot,
+    layoutRootAffectsStructure, BETTERX_STYLE_BASE
   `, 'persistSettings = async () => {};', {
     GM_registerMenuCommand(title, handler) {
       const id = ++nextMenuId;
@@ -210,6 +212,9 @@ function createHarness(extra = {}) {
   assert.match(expandCss, /\.BetterX-layout-sidebar\s*\{\s*display:\s*none\s*!important;/);
   assert.match(expandCss, /\.BetterX-layout-outer-grid > \.BetterX-layout-row\s*\{\s*grid-column:\s*1 \/ -1\s*!important;/);
   assert.match(expandCss, /\.BetterX-waterfall > li\.BetterX-waterfall-card\s*\{\s*width:\s*calc\(50% - 6px\)\s*!important;/);
+  assert.match(expandCss, /\.BetterX-waterfall > li > \.BetterX-long-toggle\s*\{[^}]*translate:\s*0 var\(--bx-lane-y,\s*0px\)/, 'Long-post toggle must translate with its waterfall card');
+  assert.match(expandCss, /\.BetterX-waterfall > li\.BetterX-waterfall-empty[^{]*\{\s*height:\s*0\s*!important;/, 'Hidden waterfall cards must collapse to 0px height');
+  assert.match(css, /\.BetterX-layout-left-width-target nav a[^{]*\{\s*padding-inline:\s*10px\s*!important;/, '150px manual leftbar should tighten nav padding to prevent label truncation');
   api.state.settings.layoutMasonry = false;
 }
 
@@ -261,6 +266,75 @@ function createHarness(extra = {}) {
   const author = api.extractAuthor(article, 'https://x.com/dev_user/status/950001');
   assert.equal(author.displayName, 'Dev User');
   assert.equal(author.username, '@dev_user');
+}
+
+// 7. Lightbox preserves background repost/compose hiding, hides badge, and narrows waterfall compact media
+{
+  const rootClasses = new Set();
+  const { ctx, api } = createHarness({
+    document: {
+      body: null,
+      cookie: '',
+      head: { appendChild() {} },
+      documentElement: {
+        lang: 'zh-CN',
+        classList: {
+          toggle(cls, force) {
+            const next = force === undefined ? !rootClasses.has(cls) : Boolean(force);
+            if (next) rootClasses.add(cls); else rootClasses.delete(cls);
+            return next;
+          },
+          add(cls) { rootClasses.add(cls); },
+          remove(cls) { rootClasses.delete(cls); },
+          contains(cls) { return rootClasses.has(cls); },
+        },
+        appendChild() {},
+      },
+      getElementById: () => null,
+      createElement: () => ({ id: '', textContent: '', isConnected: false }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+  });
+  api.state.settings.hideReposts = true;
+  api.state.settings.hideQuickCompose = true;
+
+  ctx.location.pathname = '/home';
+  api.syncMediaLightboxRoot();
+  api.syncRepostHidingRoot();
+  api.syncQuickComposeHidingRoot();
+  assert.equal(rootClasses.has('BetterX-hide-reposts'), true);
+  assert.equal(rootClasses.has('BetterX-hide-quick-compose'), true);
+  assert.equal(rootClasses.has('BetterX-media-lightbox-open'), false);
+
+  ctx.location.pathname = '/alice/status/123456789/photo/1';
+  api.syncMediaLightboxRoot();
+  api.syncRepostHidingRoot();
+  api.syncQuickComposeHidingRoot();
+  assert.equal(rootClasses.has('BetterX-hide-reposts'), true, 'Lightbox must keep background reposts hidden');
+  assert.equal(rootClasses.has('BetterX-hide-quick-compose'), true, 'Lightbox must keep background quick compose hidden');
+  assert.equal(rootClasses.has('BetterX-media-lightbox-open'), true, 'Lightbox route must mark root to hide floating badge');
+
+  ctx.location.pathname = '/alice/status/123456789';
+  api.syncMediaLightboxRoot();
+  api.syncRepostHidingRoot();
+  api.syncQuickComposeHidingRoot();
+  assert.equal(rootClasses.has('BetterX-hide-reposts'), false, 'Post detail must restore repost visibility');
+  assert.equal(rootClasses.has('BetterX-hide-quick-compose'), false, 'Post detail must not apply home quick-compose hiding');
+  assert.equal(rootClasses.has('BetterX-media-lightbox-open'), false);
+
+  assert.match(api.BETTERX_STYLE_BASE, /html\.BetterX-media-lightbox-open #BetterX-root:not\(\.is-open\) #BetterX-badge/);
+  assert.match(api.BETTERX_STYLE_BASE, /\.BetterX-waterfall\.BetterX-waterfall-narrow article \.BetterX-inline-media-host\s*\{\s*display:\s*block\s*!important;/);
+  assert.equal(api.layoutRootAffectsStructure({
+    closest: () => null,
+    matches: (sel) => sel.includes('nav:not(.BetterX-media-grid)'),
+    querySelector: () => null,
+  }), true, 'Re-mounted New X sidebar nav must trigger layout structure rebind');
+  assert.equal(api.layoutRootAffectsStructure({
+    closest: (sel) => (sel.includes('article') ? {} : null),
+    matches: () => true,
+    querySelector: () => null,
+  }), false, 'Nodes inside tweet articles must not trigger full layout refresh');
 }
 
 console.log('New feature unit regressions passed: short links, menu commands, route guards and responsive layout CSS.');

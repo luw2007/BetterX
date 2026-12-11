@@ -44,7 +44,8 @@
         box-shadow: 0 4px 16px rgba(0,0,0,0.35); touch-action: none; user-select: none;
       }
       #BetterX-badge:hover { filter: brightness(1.08); }
-      #BetterX-root.BetterX-desktop-badge-hidden:not(.BetterX-mobile) #BetterX-badge {
+      #BetterX-root.BetterX-desktop-badge-hidden:not(.BetterX-mobile) #BetterX-badge,
+      html.BetterX-media-lightbox-open #BetterX-root:not(.is-open) #BetterX-badge {
         visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
       }
       #BetterX-badge.mobile-mode {
@@ -407,6 +408,12 @@
         }
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box {
           margin: 0 12px 12px 0 !important; max-width: 220px !important; max-height: 200px !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall.BetterX-waterfall-narrow article .BetterX-inline-media-host {
+          display: block !important;
+        }
+        html.BetterX-compact-media-enabled .BetterX-waterfall.BetterX-waterfall-narrow article .BetterX-inline-media-host > .BetterX-inline-media-box {
+          justify-self: stretch !important; max-width: 100% !important; margin-top: 8px !important;
         }
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box:not(.BetterX-inline-media-card) div:has(> div[style*="padding-bottom"]),
         html.BetterX-compact-media-enabled article .BetterX-inline-media-host.BetterX-inline-media-quote > .BetterX-inline-media-box:not(.BetterX-inline-media-card) [style*="aspect-ratio"] {

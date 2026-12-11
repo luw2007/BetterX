@@ -6,6 +6,9 @@
   function isMediaLightboxRoute() {
     return MEDIA_LIGHTBOX_PATH_RE.test(location.pathname || '');
   }
+  function syncMediaLightboxRoot() {
+    document.documentElement?.classList?.toggle('BetterX-media-lightbox-open', isMediaLightboxRoute());
+  }
   function isWaterfallExcludedRoute() {
     if (WATERFALL_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
     if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {
@@ -46,32 +49,63 @@
     const checkpoints = new Map(); // Only numbers and post IDs; never retain recycled DOM.
     const intrinsic = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
       && CSS.supports('height: calc-size(max-content, round(up, size, 1px) * .5 + 6px)');
-    let frame = 0, enabled = false, listWidth = 0;
+    let frame = 0, enabledFrame = 0, enabled = false, listWidth = 0;
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const scheduleEnabled = () => {
+      if (enabledFrame) return;
+      enabledFrame = requestAnimationFrame(() => {
+        enabledFrame = 0;
+        if (!list.isConnected) return;
+        updateEnabled(false);
+      });
+    };
+    const isHiddenRowBody = (body) => Boolean(
+      body?.matches?.('.BetterX-repost-hidden, .BetterX-adult-spam-hidden, .BetterX-ad-hidden, .BetterX-ad-collapsed')
+      || body?.querySelector?.('.BetterX-repost-hidden, .BetterX-adult-spam-hidden, .BetterX-ad-hidden, .BetterX-ad-collapsed')
+    );
+    const measureRowHeight = (node, bodyHeight) => {
+      if (!bodyHeight) return 0;
+      const toggle = isUlList && node?.lastElementChild?.classList?.contains('BetterX-long-toggle')
+        ? node.lastElementChild
+        : null;
+      return bodyHeight + (toggle ? Math.ceil(toggle.getBoundingClientRect().height || toggle.offsetHeight || 40) : 0);
+    };
     const sizes = new ResizeObserver((entries) => {
       if (isWaterfallExcludedRoute()) return;
       let changed = false;
       for (const entry of entries) {
         if (entry.target === list) {
           listWidth = entry.contentRect.width;
-          updateEnabled();
+          scheduleEnabled();
           continue;
         }
-        const row = live.get(entry.target.parentElement);
+        const node = entry.target.parentElement;
+        const row = live.get(node);
         if (!row || row.body !== entry.target) continue;
-        const height = Math.ceil(entry.borderBoxSize[0].blockSize);
+        const bodyHeight = Math.ceil(entry.borderBoxSize[0].blockSize);
+        const height = measureRowHeight(node, bodyHeight);
         if (!row.card && height && findRowArticle(row.body)) {
           row.card = true; row.span = undefined; changed = true;
-          entry.target.parentElement?.classList.add('BetterX-waterfall-card');
+          node?.classList.add('BetterX-waterfall-card');
         }
-        if (height !== row.height) { row.height = height; changed = true; }
+        if (row.card) node?.classList.toggle('BetterX-waterfall-empty', height === 0);
+        if (height !== row.height) {
+          row.height = height;
+          if (height === 0 && row.span) {
+            row.before = row.span = row.after = undefined;
+            node?.style.removeProperty('--bx-lane-y');
+            if (!intrinsic) node?.style.removeProperty('--bx-row-height');
+          }
+          changed = true;
+        }
       }
       if (changed) schedule();
     });
     function remove(node, row) {
       sizes.unobserve(row.body);
-      node.classList.remove('BetterX-waterfall-right', 'BetterX-waterfall-card');
+      node.classList.remove('BetterX-waterfall-right', 'BetterX-waterfall-card', 'BetterX-waterfall-empty');
       node.style.removeProperty('--bx-clear');
+      node.style.removeProperty('--bx-lane-y');
       if (!intrinsic) node.style.removeProperty('--bx-row-height');
       row.body.style.removeProperty('--bx-lane-y');
       live.delete(node);
@@ -89,15 +123,19 @@
         const row = { body: node.firstElementChild, card: !!article, id, height: 0, before: undefined };
         if (row.card) node.classList.add('BetterX-waterfall-card');
         live.set(node, row);
-        added.push(row);
+        added.push([node, row]);
       }
-      if (immediate && added.length) {
-        for (const row of added) {
-          row.height = Math.ceil(row.body.getBoundingClientRect().height);
+      let measuredAny = false;
+      if (added.length && (immediate || enabled)) {
+        for (const [node, row] of added) {
+          const bodyHeight = Math.ceil(row.body.getBoundingClientRect().height);
+          row.height = measureRowHeight(node, bodyHeight);
+          if (row.height) measuredAny = true;
+          else if (row.card && isHiddenRowBody(row.body)) node.classList.add('BetterX-waterfall-empty');
         }
       }
-      for (const row of added) sizes.observe(row.body, { box: 'border-box' });
-      if (immediate) place();
+      for (const [, row] of added) sizes.observe(row.body, { box: 'border-box' });
+      if (immediate || measuredAny) place();
       else schedule();
     }
     function place() {
@@ -117,7 +155,7 @@
         const right = row.card && delta > 0;
         const offset = (row.card ? -1 : 1) * Math.abs(delta) / 2;
         node.classList.toggle('BetterX-waterfall-right', right);
-        row.body.style.setProperty('--bx-lane-y', `${offset}px`);
+        node.style.setProperty('--bx-lane-y', `${offset}px`);
         if (!row.card) node.style.setProperty('--bx-clear', `${offset}px`);
         const span = row.height + (row.card ? 12 : 0);
         if (!intrinsic) node.style.setProperty('--bx-row-height', `${row.card ? span / 2 : span + offset}px`);
@@ -127,26 +165,36 @@
     const children = new MutationObserver(() => syncChildren(false));
     function updateEnabled(immediate = false) {
       const next = waterfallDesktop.matches && listWidth >= 560;
+      list.classList.toggle('BetterX-waterfall-narrow', next && listWidth < 920);
       if (next === enabled) return;
       enabled = next;
       list.classList.toggle('BetterX-waterfall', enabled);
       if (enabled) { children.observe(list, { childList: true }); syncChildren(immediate); }
       else { children.disconnect(); for (const [node, row] of live) remove(node, row); checkpoints.clear(); }
     }
-    const onDesktopChange = () => updateEnabled(false);
+    const onDesktopChange = () => scheduleEnabled();
     listWidth = list.getBoundingClientRect().width;
     updateEnabled(true);
     sizes.observe(list);
     waterfallDesktop.addEventListener('change', onDesktopChange);
     waterfall = {
       list,
+      remeasure(node) {
+        const row = live.get(node);
+        if (!row || !enabled) return;
+        const height = measureRowHeight(node, Math.ceil(row.body.getBoundingClientRect().height));
+        if (height !== row.height) {
+          row.height = height;
+          schedule();
+        }
+      },
       hasReplacedContent() {
         return Boolean(list.querySelector('[data-testid="UserCell"], article[tabindex="-1"]'));
       },
       dispose() {
-        children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
+        children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(enabledFrame);
         waterfallDesktop.removeEventListener('change', onDesktopChange);
-        list.classList.remove('BetterX-waterfall');
+        list.classList.remove('BetterX-waterfall', 'BetterX-waterfall-narrow');
         for (const [node, row] of live) remove(node, row);
       },
     };
@@ -165,10 +213,12 @@
     const clearControl = (row) => {
       if (!row.button) return;
       cancelAnimationFrame(row.scrollFrame);
+      const hostLi = row.holder.parentElement;
       row.button.remove(); row.button = null;
       row.holder.classList.remove('BetterX-long-clipped');
       row.holder.removeEventListener('focusin', row.focus);
       if (row.ownedId === row.holder.id) row.holder.removeAttribute('id');
+      if (hostLi?.tagName === 'LI') waterfall?.remeasure?.(hostLi);
     };
     const renderState = (row, open) => {
       row.holder.classList.toggle('BetterX-long-clipped', !open);
@@ -205,6 +255,7 @@
       row.holder.addEventListener('focusin', row.focus);
       renderState(row, expanded.has(row.id));
       row.holder.after(button);
+      if (row.holder.parentElement?.tagName === 'LI') waterfall?.remeasure?.(row.holder.parentElement);
     };
     const pendingUpdates = new Set();
     let updateFrame = 0;

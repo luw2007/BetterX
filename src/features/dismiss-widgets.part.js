@@ -244,6 +244,7 @@
   }
 
   function syncQuickComposeHidingRoot() {
+    if (state.settings.hideQuickCompose && isMediaLightboxRoute()) return;
     const active = Boolean(state.settings.hideQuickCompose && /^\/(?:home)?\/?$/i.test(location.pathname || ''));
     document.documentElement?.classList?.toggle('BetterX-hide-quick-compose', active);
   }
@@ -300,6 +301,7 @@
   }
 
   function syncRepostHidingRoot() {
+    if (state.settings.hideReposts && isMediaLightboxRoute()) return;
     const hideTimelineReposts = state.settings.hideReposts && !extractStatusIdFromUrl(location.pathname);
     document.documentElement?.classList?.toggle('BetterX-hide-reposts', Boolean(hideTimelineReposts));
   }

@@ -347,6 +347,7 @@
         clearProfileDefaultViewRedirectGuard();
       }
       if (navigationRefreshReady) {
+        syncMediaLightboxRoot();
         if (state.settings.hideReposts) syncRepostHidingRoot();
         if (state.settings.hideQuickCompose) syncQuickComposeHidingRoot();
         refreshAuthorLinks();
