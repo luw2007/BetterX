@@ -171,6 +171,33 @@
             min-width: 0 !important; flex: 0 1 auto !important;
           }
         }
+        @media (min-width: 1024px) {
+          main:has(~ aside form[role="search"]) {
+            anchor-name: --BetterX-search-primary;
+            padding-top: 60px !important;
+            & header.sticky, & .x-page-header-surface { top: 60px !important; }
+          }
+          main ~ aside:has(form[role="search"]) { z-index: 2 !important; }
+          main ~ aside div:has(> div > form[role="search"]) {
+            position: fixed !important;
+            position-anchor: --BetterX-search-primary;
+            top: 0 !important; bottom: auto !important;
+            left: calc(anchor(left) + 1px) !important; right: max(0px, calc(anchor(right) + 1px)) !important;
+            width: auto !important; margin: 0 !important;
+            height: 60px !important; min-width: 0 !important; max-width: none !important;
+            box-sizing: border-box !important; padding: 10px 16px !important;
+            display: flex !important; align-items: center !important; justify-content: flex-start !important;
+            overflow: visible !important; z-index: 100 !important;
+            &::before {
+              left: 0 !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+              mask: none !important; -webkit-mask: none !important;
+            }
+            & > div:has(form[role="search"]) {
+              width: min(420px, 100%) !important;
+              min-width: 0 !important; flex: 0 1 auto !important;
+            }
+          }
+        }
       }
     `);
     if (state.settings.foldLongPosts) rules.push(`
@@ -465,7 +492,7 @@
 
     if (state.settings.layoutHideMessageGrok !== false) {
       rules.push(`
-        [data-testid="chat-drawer-root"], [data-testid="GrokDrawer"] {
+        [data-testid="chat-drawer-root"], [data-testid="GrokDrawer"], [data-slot="xds-dock-window"] {
           opacity: 0 !important; pointer-events: none !important;
           visibility: hidden !important; position: fixed !important;
           left: 0 !important; top: 0 !important;

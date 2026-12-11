@@ -382,12 +382,14 @@
               </div>
             </main>
             <aside style="width:424px;display:flex;flex-direction:column;">
+              <div class="new-search-wrap"><div><form role="search"><input data-testid="SearchBox_Search_Input"></form></div></div>
               <section id="new-whats-new"><h2>有什么新鲜事</h2><a href="/explore">显示更多</a></section>
               <section id="new-who-to-follow"><h2>推荐关注</h2><a href="/i/connect_people?user_id=1">显示更多</a></section>
               <nav aria-label="页脚"><a href="/tos">条款</a></nav>
             </aside>
           </div>
         </div>
+        <div data-slot="xds-dock-window" id="new-grok-dock" style="width:52px;height:52px;"><button aria-label="展开 Grok"></button></div>
       `;
       document.body.appendChild(appFrame);
 
@@ -434,14 +436,16 @@
         assert(md.includes('Check out [https://github.com/example/betterx-new-dom](https://github.com/example/betterx-new-dom)'), 'New X Markdown missed body text: ' + md);
         assert(md.includes('阅读 120'), 'New X Markdown missed engagement metrics: ' + md);
 
-        // Hide leftbar mode releases col-start-2
-        api.applySettingsSnapshot({ ...api.state.settings, layoutHideLeftbar: true, layoutHideSidebar: false });
+        // Hide leftbar mode releases col-start-2 and hides new X dock window
+        api.applySettingsSnapshot({ ...api.state.settings, layoutHideLeftbar: true, layoutHideSidebar: false, layoutHideMessageGrok: true });
         api.applyLayoutEnhancements();
         await nextFrame();
         assert(getComputedStyle(newLeft).display === 'none', 'New X left column was not hidden');
+        const newDock = appFrame.querySelector('#new-grok-dock');
+        assert(getComputedStyle(newDock).visibility === 'hidden' && newDock.getBoundingClientRect().width === 0, 'New X Grok/Chat dock window was not hidden');
         assert(document.documentElement.scrollWidth - window.innerWidth <= 1, 'New X hideLeftbar caused horizontal overflow');
 
-        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true };
+        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true };
       } finally {
         appFrame.remove();
         if (legacyPrimary && legacyPrimaryParent) legacyPrimaryParent.insertBefore(legacyPrimary, legacyPrimaryNext || null);

@@ -176,7 +176,9 @@ function createHarness(extra = {}) {
   assert.match(css, /\.BetterX-layout-primary\s*\{[^}]*max-width:\s*1400px\s*!important;[^}]*flex:\s*1 1 1400px\s*!important;/);
   assert.match(css, /@media \(min-width: 500px\)/, 'Desktop leftbar width must be guarded for mobile viewports');
   assert.doesNotMatch(css, /translate\(200px,\s*200px\)/, 'Hidden drawers must not translate off-screen and cause horizontal overflow');
-  assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
+  assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\[data-slot="xds-dock-window"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
+  assert.match(css, /main:has\(~ aside form\[role="search"\]\)/, 'New X search bar should dock to the top of <main> when sidebar is visible');
+  assert.match(css, /main ~ aside div:has\(> div > form\[role="search"\]\)/);
   assert.match(css, /\.BetterX-layout-left-col\s*\{[^}]*width:\s*150px\s*!important;/);
   assert.match(css, /main\.BetterX-layout-primary\s*\{[^}]*max-width:\s*min\(1400px,\s*100%\)\s*!important;/);
 
