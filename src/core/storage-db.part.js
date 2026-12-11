@@ -281,7 +281,11 @@
       rebuildPostIndex();
       debouncedRefreshUI();
     }
-    publishCrossTabChange('posts-reload');
+    if (ids.length <= 5) {
+      for (const id of ids) publishCrossTabChange('post-changed', { id: String(id || '') });
+    } else {
+      publishCrossTabChange('posts-reload');
+    }
   }
 
   async function dbGetSetting(key) {

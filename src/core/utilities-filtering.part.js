@@ -461,9 +461,25 @@
   function getPostElementText(element) {
     if (!element) return '';
     if (!element.querySelector('article')) return element.innerText || '';
-    const copy = element.cloneNode(true);
-    copy.querySelectorAll('article').forEach((nested) => nested.remove());
-    return copy.textContent || '';
+    // 不能用 cloneNode(true)：克隆脱离文档的 <img srcset/sizes> 会在 Blink 中留下 ViewportChangeListener 强引用，导致整棵子树永久泄露。
+    let out = '';
+    const stack = [];
+    const pushChildren = (parent) => {
+      const children = parent.childNodes;
+      if (!children) return;
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    };
+    pushChildren(element);
+    while (stack.length) {
+      const node = stack.pop();
+      if (!node) continue;
+      if (node.nodeType === 3) {
+        out += node.nodeValue || '';
+      } else if (node.nodeType === 1 && String(node.tagName || '').toUpperCase() !== 'ARTICLE') {
+        pushChildren(node);
+      }
+    }
+    return out;
   }
 
   function isOwnPostMetadata(article, element) {
@@ -550,7 +566,14 @@
     const userNameNode = [...article.querySelectorAll('[data-testid="User-Name"]')]
       .find((node) => isOwnPostMetadata(article, node))
       || [...article.querySelectorAll('div[dir="ltr"] span')].find((node) => isOwnPostMetadata(article, node));
-    const nameLink = userNameNode?.querySelector('a[role="link"], a[href^="/"]');
+    const isProfileLink = (link) => {
+      const match = (link?.getAttribute('href') || '').match(/^\/([a-z0-9_]{1,15})\/?(?:[?#]|$)/i);
+      return Boolean(match && !RESERVED_TOP_PATHS.has(match[1].toLowerCase()));
+    };
+    const nameLink = userNameNode?.querySelector('a[role="link"], a[href^="/"]')
+      || [...article.querySelectorAll('a[href^="/"]')].find((link) => (
+        isOwnPostMetadata(article, link) && isProfileLink(link) && (link.textContent || '').trim()
+      ));
     const profileHandle = (nameLink?.getAttribute('href') || '').match(/^\/([a-z0-9_]{1,15})\/?(?:[?#]|$)/i)?.[1];
     let handle = profileHandle && !RESERVED_TOP_PATHS.has(profileHandle.toLowerCase()) ? profileHandle : '';
     if (!handle) {
@@ -562,8 +585,8 @@
 
     let rawDisplayName = '';
     if (nameLink) {
-      const dirLtr = nameLink.querySelector('div[dir="ltr"]') || nameLink.querySelector('span');
-      rawDisplayName = (dirLtr?.innerText || dirLtr?.textContent || nameLink.innerText || nameLink.textContent || '').trim();
+      const dirNode = nameLink.querySelector('div[dir="ltr"], div[dir="auto"]') || nameLink.querySelector('span');
+      rawDisplayName = (dirNode?.innerText || dirNode?.textContent || nameLink.innerText || nameLink.textContent || '').trim();
     }
     if (!rawDisplayName && userNameNode) {
       const leafTexts = [...userNameNode.querySelectorAll('span')]

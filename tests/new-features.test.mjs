@@ -10,7 +10,8 @@ function createHarness(extra = {}) {
     toAbsoluteXUrl, looksLikeTweetUrlText,
     registerMenuCommands, refreshMenuCommands, toggleMenuSetting,
     isWaterfallExcludedRoute, isInlineWhoToFollowExcludedRoute, buildLayoutCss,
-    formatMetricCount, extractLeadingMetricToken, extractMetricFromGroupLabel, derivePostTitle
+    formatMetricCount, extractLeadingMetricToken, extractMetricFromGroupLabel, derivePostTitle,
+    getPostElementText, extractAuthor
   `, 'persistSettings = async () => {};', {
     GM_registerMenuCommand(title, handler) {
       const id = ++nextMenuId;
@@ -226,6 +227,40 @@ function createHarness(extra = {}) {
   assert.equal(api.derivePostTitle('', 'Explicit Article Title', '', [], 'Alice'), 'Explicit Article Title');
   assert.equal(api.derivePostTitle('', '', '', ['- [Docs Portal](https://portal.example.org)'], 'Alice'), 'Docs Portal');
   assert.equal(api.derivePostTitle('', '', '', [], 'Alice'), 'Alice 的帖子');
+}
+
+// 6. getPostElementText & extractAuthor avoid cloneNode(true) on nested-article New X posts
+{
+  const { api } = createHarness();
+  const textNode = (value) => ({ nodeType: 3, nodeValue: value });
+  const elem = (tagName, children = [], attrs = {}) => {
+    const node = {
+      nodeType: 1, tagName: tagName.toUpperCase(), childNodes: children,
+      getAttribute: (k) => attrs[k] ?? null,
+      get textContent() { return children.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join(''); },
+      get innerText() { return this.textContent; },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      cloneNode() { throw new Error('cloneNode must not be called on live post DOM'); },
+    };
+    return node;
+  };
+  const outerText = elem('span', [textNode('Outer body ')]);
+  const quoted = elem('article', [elem('span', [textNode('Quoted text')])]);
+  const nameDiv = elem('div', [textNode('Dev User')], { dir: 'auto' });
+  const nameLink = elem('a', [nameDiv], { href: '/dev_user' });
+  const article = elem('article', [nameLink, outerText, quoted]);
+  nameLink.querySelector = (sel) => (sel.includes('dir="auto"') ? nameDiv : null);
+  nameLink.closest = (sel) => (sel === 'article' ? article : null);
+  article.querySelector = (sel) => (sel === 'article' ? quoted : null);
+  article.querySelectorAll = (sel) => (sel === 'a[href^="/"]' ? [nameLink] : []);
+
+  const extracted = api.getPostElementText(article);
+  assert.ok(extracted.includes('Outer body') && !extracted.includes('Quoted text'), 'must skip nested article text without cloneNode');
+  const author = api.extractAuthor(article, 'https://x.com/dev_user/status/950001');
+  assert.equal(author.displayName, 'Dev User');
+  assert.equal(author.username, '@dev_user');
 }
 
 console.log('New feature unit regressions passed: short links, menu commands, route guards and responsive layout CSS.');

@@ -10,7 +10,7 @@ source = source.replace(startupPattern, `
   globalThis.__betterxStorageTest = {
     state, DEFAULT_SETTINGS, dbGetAllPosts, dbPutPost, dbPutPosts, dbDeletePost, dbDeleteMany,
     dbGetSetting, dbPutSetting, dbPatchPost, dbMergeSettings, persistSettings, queuePostPut,
-    markClicked, toggleFavorite, togglePin, markFlashLost, updatePostNote,
+    markClicked, toggleFavorite, togglePin, markFlashLost, updatePostNote, installCrossTabSync,
   };
 `);
 
@@ -31,6 +31,12 @@ context.window = context;
 vm.runInNewContext(source, context, { filename: scriptPath.pathname });
 
 const api = context.__betterxStorageTest;
+const crossTabMessages = [];
+context.BroadcastChannel = class FakeBroadcastChannel {
+  constructor() {}
+  addEventListener() {}
+  postMessage(msg) { crossTabMessages.push(msg); }
+};
 const records = {
   posts: new Map(),
   settings: new Map(),
@@ -62,6 +68,7 @@ const fakeDb = {
 };
 api.state.dbPromise = Promise.resolve(fakeDb);
 
+api.installCrossTabSync();
 await api.dbPutPost({ id: '1', text: 'one' });
 await api.dbPutPosts([{ id: '2', text: 'two' }, { id: '3', text: 'three' }]);
 assert.deepEqual(
@@ -69,7 +76,9 @@ assert.deepEqual(
   [{ id: '1', text: 'one' }, { id: '2', text: 'two' }, { id: '3', text: 'three' }]
 );
 await api.dbDeletePost('1');
+crossTabMessages.length = 0;
 await api.dbDeleteMany(['2']);
+assert.deepEqual(JSON.parse(JSON.stringify(crossTabMessages)), [{ type: 'post-changed', id: '2' }], 'small eviction batch must not broadcast full posts-reload');
 assert.deepEqual(JSON.parse(JSON.stringify(await api.dbGetAllPosts())), [{ id: '3', text: 'three' }]);
 
 await api.dbPutSetting('settings', { theme: 'dark' });
