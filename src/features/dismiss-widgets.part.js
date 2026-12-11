@@ -1,8 +1,8 @@
   const DISMISS_WIDGET_RULES = [
     { key: 'hideWhatsHappening', className: 'BetterX-whatsnew-hidden', rootClass: 'BetterX-hide-whatsnew',
-      selector: 'section[role="region"]', resolve: getWhatsHappeningContainer, bindings: new WeakMap() },
+      selector: 'section[role="region"], aside section', resolve: getWhatsHappeningContainer, bindings: new WeakMap() },
     { key: 'hideWhoToFollow', className: 'BetterX-who-to-follow-hidden', rootClass: 'BetterX-hide-who-to-follow',
-      selector: 'aside[role="complementary"]', resolve: getWhoToFollowContainer, bindings: new WeakMap() },
+      selector: 'aside[role="complementary"], aside section', resolve: getWhoToFollowContainer, bindings: new WeakMap() },
     { key: 'hideMoney', className: 'BetterX-money-hidden', rootClass: 'BetterX-hide-money',
       selector: 'a[href*="/i/money"]', resolve: getMoneyEntry, bindings: new WeakMap() },
   ];
@@ -15,7 +15,7 @@
   }
 
   function isOutsidePostContent(element) {
-    return !element.closest('article, [data-testid="tweet"], #BetterX-root, [data-testid="primaryColumn"]');
+    return !element.closest('article, [data-testid="tweet"], #BetterX-root, [data-testid="primaryColumn"], main');
   }
 
   function getExclusiveWidgetContainer(marker) {
@@ -31,19 +31,34 @@
   }
 
   function getWhatsHappeningContainer(region) {
-    if (!region.matches('section[role="region"]') || !isOutsidePostContent(region)) return null;
-    // “有什么新鲜事”的可访问标题与随机 ID 会随语言和渲染变化；组合稳定的趋势标记与探索入口。
-    if (region.querySelector('article, [data-testid="tweet"]') || !region.querySelector('[data-testid="trend"]')
-        || !region.querySelector('a[href="/explore/tabs/for-you"], a[href^="/explore/tabs/for-you?"]')) return null;
-    return getExclusiveWidgetContainer(region);
+    if (!isOutsidePostContent(region) || region.querySelector('article, [data-testid="tweet"]')) return null;
+    if (region.matches('section[role="region"]')) {
+      // “有什么新鲜事”的可访问标题与随机 ID 会随语言和渲染变化；组合稳定的趋势标记与探索入口。
+      if (!region.querySelector('[data-testid="trend"]')
+          || !region.querySelector('a[href="/explore/tabs/for-you"], a[href^="/explore/tabs/for-you?"]')) return null;
+      return getExclusiveWidgetContainer(region);
+    }
+    if (region.matches('aside section') && !region.parentElement?.closest('section')) {
+      if (region.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR)) return null;
+      if (!region.querySelector('a[href="/explore"], a[href^="/explore?"], a[href^="/explore/"]')) return null;
+      return region;
+    }
+    return null;
   }
 
   function getWhoToFollowContainer(aside) {
-    if (!aside.matches('aside[role="complementary"]') || !isOutsidePostContent(aside)) return null;
-    // 仅处理独立的推荐卡片，关注者页、搜索结果和正文中的 UserCell 不属于此结构。
-    if (aside.querySelector('article, [data-testid="tweet"]') || !aside.querySelector('[data-testid="UserCell"]')
-        || !aside.querySelector('a[href="/i/connect_people"], a[href^="/i/connect_people?"]')) return null;
-    return getExclusiveWidgetContainer(aside);
+    if (!isOutsidePostContent(aside) || aside.querySelector('article, [data-testid="tweet"]')) return null;
+    if (aside.matches('aside[role="complementary"]')) {
+      // 仅处理独立的推荐卡片，关注者页、搜索结果和正文中的 UserCell 不属于此结构。
+      if (!aside.querySelector('[data-testid="UserCell"]')
+          || !aside.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR)) return null;
+      return getExclusiveWidgetContainer(aside);
+    }
+    if (aside.matches('aside section') && !aside.parentElement?.closest('section')) {
+      if (!aside.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR)) return null;
+      return aside;
+    }
+    return null;
   }
 
   function getMoneyEntry(link) {
@@ -111,7 +126,10 @@
     const scope = root?.querySelectorAll ? root : document;
     const primary = scope.closest?.('[data-testid="primaryColumn"]')
       || (scope.matches?.('[data-testid="primaryColumn"]') ? scope : scope.querySelector?.('[data-testid="primaryColumn"]'))
-      || document.querySelector('[data-testid="primaryColumn"]');
+      || document.querySelector('[data-testid="primaryColumn"]')
+      || scope.closest?.('main')
+      || (scope.matches?.('main') ? scope : scope.querySelector?.('main'))
+      || document.querySelector('main');
     if (!primary) return;
 
     const desired = new Set();
@@ -158,6 +176,17 @@
           if (after && isInlineWhoToFollowDividerCell(after)) markCell(after);
         }
       }
+
+      // 模式 3（X 新版 DOM）：主列 ul > li 中不含 article 但包含 /i/connect_people 或“推荐关注”标题的独立推荐行。
+      if (!cells.length) {
+        primary.querySelectorAll('ul > li').forEach((li) => {
+          if (li.closest('#BetterX-root, [role="dialog"]') || li.querySelector('article')) return;
+          const hasConnect = Boolean(li.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR));
+          const heading = li.querySelector('h2, h3, [role="heading"]');
+          const hasHeading = Boolean(heading && INLINE_WHO_TO_FOLLOW_HEADING_RE.test((heading.textContent || '').trim()));
+          if (hasConnect || hasHeading) markCell(li);
+        });
+      }
     }
 
     primary.querySelectorAll('.BetterX-who-to-follow-hidden').forEach((el) => {
@@ -182,7 +211,7 @@
       }
       return;
     }
-    if (scope.closest?.('[data-testid="primaryColumn"]')) {
+    if (scope.closest?.('[data-testid="primaryColumn"], main')) {
       if (state.settings.hideWhoToFollow) sweepInlineWhoToFollow(scope);
       return;
     }
@@ -190,7 +219,7 @@
       if (!state.settings[rule.key]) continue;
       // X 可复用导航链接或卡片外壳；先撤销已不再对应原目标的标记。
       for (const container of collectDismissMatches(scope, `.${rule.className}`)) {
-        if (rule.key === 'hideWhoToFollow' && container.closest('[data-testid="primaryColumn"]')) continue;
+        if (rule.key === 'hideWhoToFollow' && container.closest('[data-testid="primaryColumn"], main')) continue;
         const marker = rule.bindings.get(container);
         if (marker?.isConnected && container.contains(marker) && rule.resolve(marker) === container) continue;
         container.classList.remove(rule.className);
@@ -224,17 +253,35 @@
   ].join(', ');
 
   function updateRepostHiding(article) {
-    if (!article.matches('article[data-testid="tweet"]')) return;
+    const isLegacyTweet = article.matches('article[data-testid="tweet"]');
+    const newHost = !isLegacyTweet && article.matches('article') && !article.parentElement?.closest('article')
+      ? article.parentElement?.closest('[role="article"]')
+      : null;
+    if (!isLegacyTweet && !newHost) return;
     const isTimelinePost = article.closest('main, [data-testid="primaryColumn"]')
       && !article.parentElement?.closest('article')
-      && !article.closest('#BetterX-root, #layers, [role="dialog"], [data-testid="sidebarColumn"]');
-    const hasRepostContext = isTimelinePost && [...article.querySelectorAll('[data-testid="socialContext"]')].some((context) => {
-      const embed = context.closest(REPOST_EMBEDDED_CONTEXT_SELECTOR);
-      if (context.closest('article') !== article || (embed && article.contains(embed))) return false;
-      const label = (context.textContent || '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
-      return REPOST_SOCIAL_LABEL_RE.test(label);
-    });
-    article.classList.toggle('BetterX-repost-hidden', Boolean(hasRepostContext));
+      && !article.closest('#BetterX-root, #layers, [role="dialog"], [data-testid="sidebarColumn"], aside');
+    let hasRepostContext = false;
+    if (isTimelinePost && isLegacyTweet) {
+      hasRepostContext = [...article.querySelectorAll('[data-testid="socialContext"]')].some((context) => {
+        const embed = context.closest(REPOST_EMBEDDED_CONTEXT_SELECTOR);
+        if (context.closest('article') !== article || (embed && article.contains(embed))) return false;
+        const label = (context.textContent || '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+        return REPOST_SOCIAL_LABEL_RE.test(label);
+      });
+    } else if (isTimelinePost && newHost) {
+      // 新版 X 的转帖提示位于 <article> 首个子节点（主内容 flex 行之前）或 [role="article"] 顶部。
+      const headerCandidates = [article.firstElementChild];
+      for (const candidate of headerCandidates) {
+        if (!candidate || candidate.querySelector('[id$="-text"], [id$="-counts"], [role="group"]')) continue;
+        const label = (candidate.textContent || '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+        if (label && label.length <= 80 && REPOST_SOCIAL_LABEL_RE.test(label)) {
+          hasRepostContext = true;
+          break;
+        }
+      }
+    }
+    (newHost || article).classList.toggle('BetterX-repost-hidden', Boolean(hasRepostContext));
   }
 
   function syncRepostHidingRoot() {

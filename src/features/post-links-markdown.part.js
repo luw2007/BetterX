@@ -62,9 +62,14 @@
   }
 
   function extractTweetBodyMarkdown(root, seenUrls, scopedArticle) {
-    const textNodes = scopedArticle
+    let textNodes = scopedArticle
       ? getPostElements(scopedArticle, '[data-testid="tweetText"]', root)
       : [...root.querySelectorAll('[data-testid="tweetText"]')];
+    if (!textNodes.length) {
+      textNodes = scopedArticle
+        ? getPostElements(scopedArticle, '[id$="-text"]', root)
+        : [...root.querySelectorAll('[id$="-text"]')];
+    }
     const blocks = textNodes
       .map((node) => serializeTweetNodeToMarkdown(node, seenUrls).replace(/\n{3,}/g, '\n\n').trim())
       .filter(Boolean);
@@ -91,6 +96,19 @@
     const cards = scopedArticle
       ? getPostElements(scopedArticle, '[data-testid="card.wrapper"], [data-testid^="card.layout"]', root)
       : [...root.querySelectorAll('[data-testid="card.wrapper"], [data-testid^="card.layout"]')];
+    if (!cards.length) {
+      const attachments = scopedArticle
+        ? getPostElements(scopedArticle, '[id$="-attachments"]', root)
+        : [...root.querySelectorAll('[id$="-attachments"]')];
+      for (const attach of attachments) {
+        if (excludeNode && excludeNode.contains(attach)) continue;
+        for (const child of attach.children) {
+          if (excludeNode && excludeNode.contains(child)) continue;
+          if (child.matches?.('article') || child.querySelector?.('article')) continue;
+          if (child.querySelector?.('a[href^="http"]')) cards.push(child);
+        }
+      }
+    }
     const visitedCards = new Set();
     for (const card of cards) {
       if (excludeNode && excludeNode.contains(card)) continue;
@@ -445,7 +463,9 @@
     const metrics = extractPostMetrics(article, statusId);
 
     // 正文（排除内嵌引用帖内的 tweetText）
-    const ownTextNodes = getPostElements(article, '[data-testid="tweetText"]').filter((el) => (
+    let rawOwnTextNodes = getPostElements(article, '[data-testid="tweetText"]');
+    if (!rawOwnTextNodes.length) rawOwnTextNodes = getPostElements(article, '[id$="-text"]');
+    const ownTextNodes = rawOwnTextNodes.filter((el) => (
       !quoteInfo || quoteInfo.isArticle || !quoteInfo.node.contains(el)
     ));
     const body = ownTextNodes

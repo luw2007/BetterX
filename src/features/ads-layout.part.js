@@ -16,10 +16,11 @@
   ]);
   const LAYOUT_FOOTER_LABELS = new Set(['页脚', '頁尾', 'Footer', 'フッター', '바닥글']);
   const LAYOUT_SHOW_MORE_LABELS = new Set(['显示更多', '顯示更多', 'Show more', 'さらに表示', '더 보기']);
-  const LAYOUT_STRUCTURE_SELECTOR = 'main, header[role="banner"], [data-testid="primaryColumn"]';
+  const LAYOUT_STRUCTURE_SELECTOR = 'main, header[role="banner"], [data-testid="primaryColumn"], aside';
   const LAYOUT_STRUCTURE_CLASSES = [
     'BetterX-layout-primary', 'BetterX-layout-row', 'BetterX-layout-main',
     'BetterX-layout-shell', 'BetterX-layout-left-width-target',
+    'BetterX-layout-left-col', 'BetterX-layout-sidebar', 'BetterX-layout-outer-grid',
   ];
   const LAYOUT_DOM_CLASSES = [
     'BetterX-layout-clean-hidden', 'BetterX-layout-showmore-hidden', ...LAYOUT_STRUCTURE_CLASSES,
@@ -50,21 +51,43 @@
   function clearLayoutStructureClasses() { clearLayoutClasses(LAYOUT_STRUCTURE_CLASSES); }
 
   function getLayoutElements() {
-    const primaryCandidates = [...document.querySelectorAll('main [data-testid="primaryColumn"]')];
-    const primary = primaryCandidates.find((el) => {
+    const isVisible = (el) => {
       const rect = el.getBoundingClientRect();
       const css = getComputedStyle(el);
       return rect.width > 0 && rect.height > 0 && css.display !== 'none' && css.visibility !== 'hidden';
-    }) || primaryCandidates[0] || null;
-    const main = primary ? primary.closest('main') : [...document.querySelectorAll('main[role="main"]')].find((el) => {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).display !== 'none';
-    }) || null;
-    const row = primary ? primary.parentElement : null;
-    // X 当前结构中，真正随导航栏改变宽度的是 header 下第二层 div。
-    const leftWidthTarget = document.querySelector('header[role="banner"] > div > div')
-      || document.querySelector('header[role="banner"] > div:first-child');
-    return { primary, main, row, leftWidthTarget };
+    };
+    const primaryCandidates = [...document.querySelectorAll('main [data-testid="primaryColumn"]')];
+    const legacyPrimary = primaryCandidates.find(isVisible) || primaryCandidates[0] || null;
+    if (legacyPrimary) {
+      const main = legacyPrimary.closest('main');
+      const row = legacyPrimary.parentElement;
+      // X 旧版结构中，真正随导航栏改变宽度的是 header 下第二层 div。
+      const leftWidthTarget = document.querySelector('header[role="banner"] > div > div')
+        || document.querySelector('header[role="banner"] > div:first-child');
+      return {
+        primary: legacyPrimary, main, row, leftWidthTarget,
+        leftCol: null, sidebar: null, outerGrid: null, appFrame: null, isNewLayout: false,
+      };
+    }
+
+    // X 新版 Tailwind/语义化 DOM：无 primaryColumn / header[role="banner"] / sidebarColumn，
+    // 主列即 <main>，右侧栏为同级 <aside>，左侧栏位于外层 grid 的前一列。
+    const mainCandidates = [...document.querySelectorAll('main')];
+    const main = mainCandidates.find(isVisible) || mainCandidates[0] || null;
+    const row = main ? main.parentElement : null;
+    const sidebar = row ? [...row.children].find((el) => el !== main && el.tagName === 'ASIDE') || null : null;
+    const outerGrid = row ? row.parentElement : null;
+    const leftCol = outerGrid
+      ? [...outerGrid.children].find((el) => el !== row && el.querySelector('nav')) || null
+      : null;
+    const leftWidthTarget = leftCol?.firstElementChild || null;
+    const appFrame = outerGrid?.parentElement && outerGrid.parentElement !== document.body
+      ? outerGrid.parentElement
+      : null;
+    return {
+      primary: main, main, row, leftWidthTarget,
+      leftCol, sidebar, outerGrid, appFrame, isNewLayout: Boolean(main),
+    };
   }
 
   function updateDetectedLayoutWidthInputs() {
@@ -94,10 +117,18 @@
   function bindLayoutStructureClasses(elements, needsStructure, expandCenter, manualWidth) {
     clearLayoutStructureClasses();
     if (!needsStructure) return;
-    const { primary, main, row, leftWidthTarget } = elements;
+    const { primary, main, row, leftWidthTarget, leftCol, sidebar, outerGrid, appFrame, isNewLayout } = elements;
     if (primary) primary.classList.add('BetterX-layout-primary');
     if (row) row.classList.add('BetterX-layout-row');
     if (main) main.classList.add('BetterX-layout-main');
+    if (isNewLayout) {
+      if (leftCol) leftCol.classList.add('BetterX-layout-left-col');
+      if (leftWidthTarget) leftWidthTarget.classList.add('BetterX-layout-left-width-target');
+      if (sidebar) sidebar.classList.add('BetterX-layout-sidebar');
+      if (outerGrid) outerGrid.classList.add('BetterX-layout-outer-grid');
+      if (appFrame && (expandCenter || manualWidth)) appFrame.classList.add('BetterX-layout-shell');
+      return;
+    }
     if (manualWidth && leftWidthTarget) leftWidthTarget.classList.add('BetterX-layout-left-width-target');
     if (expandCenter && main) {
       // 隐藏任意侧栏后，从主列同级行一直贯通到 #react-root，释放剩余空间的宽度限制。
@@ -146,6 +177,7 @@
       .BetterX-long-clipped { max-height: calc(100dvh - 40px) !important; overflow: clip !important; }
       .BetterX-long-clipped > article { flex-shrink: 0 !important; }
       .BetterX-long-toggle {
+        position: relative; z-index: 2;
         display: block; box-sizing: border-box; width: 100%; height: 40px; margin: 0;
         padding: 0 16px; border: 0; background: transparent; color: inherit;
         font: inherit; font-size: 14px; font-weight: 600; text-align: start; cursor: pointer;
@@ -154,36 +186,50 @@
       .BetterX-long-toggle:is(:hover, :focus-visible) { text-decoration: underline; }
     `);
     if (state.settings.layoutMasonry) rules.push(`
-      .BetterX-waterfall > [data-testid="cellInnerDiv"] {
+      .BetterX-waterfall > [data-testid="cellInnerDiv"],
+      .BetterX-waterfall > li {
         left: 0 !important;
         height: var(--bx-row-height, auto) !important;
         overflow: visible !important;
       }
-      .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]) {
+      .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]),
+      .BetterX-waterfall > li.BetterX-waterfall-card {
         width: calc(50% - 6px) !important;
       }
-      .BetterX-waterfall > [data-testid="cellInnerDiv"].BetterX-waterfall-right {
+      .BetterX-waterfall > [data-testid="cellInnerDiv"].BetterX-waterfall-right,
+      .BetterX-waterfall > li.BetterX-waterfall-right {
         left: calc(50% + 6px) !important;
       }
       @supports (height: calc-size(max-content, round(up, size, 1px) * .5 + 6px)) {
-        .BetterX-waterfall > [data-testid="cellInnerDiv"] {
+        .BetterX-waterfall > [data-testid="cellInnerDiv"],
+        .BetterX-waterfall > li {
           height: calc-size(max-content, size + var(--bx-clear, 0px)) !important;
         }
-        .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]) {
+        .BetterX-waterfall > [data-testid="cellInnerDiv"]:has(article[data-testid="tweet"]),
+        .BetterX-waterfall > li.BetterX-waterfall-card {
           height: calc-size(max-content, round(up, size, 1px) * .5 + 6px) !important;
         }
       }
-      .BetterX-waterfall > [data-testid="cellInnerDiv"] > div {
+      .BetterX-waterfall > [data-testid="cellInnerDiv"] > div,
+      .BetterX-waterfall > li > div {
         flex: none !important; translate: 0 var(--bx-lane-y, 0px);
       }
-      .BetterX-waterfall article[data-testid="tweet"] {
+      .BetterX-waterfall article[data-testid="tweet"],
+      .BetterX-waterfall > li.BetterX-waterfall-card > [role="article"] {
         border-radius: 14px; outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
         outline-offset: -1px;
       }
     `);
 
-    if (hideLeftbar) rules.push('header[role="banner"] { display: none !important; }');
-    if (hideSidebar) rules.push('[data-testid="sidebarColumn"] { display: none !important; }');
+    if (hideLeftbar) rules.push(`
+      header[role="banner"], .BetterX-layout-left-col { display: none !important; }
+      .BetterX-layout-outer-grid { grid-template-columns: minmax(0, 1fr) !important; }
+      .BetterX-layout-outer-grid > .BetterX-layout-row { grid-column: 1 / -1 !important; }
+    `);
+    if (hideSidebar) rules.push(`
+      [data-testid="sidebarColumn"], .BetterX-layout-sidebar { display: none !important; }
+      .BetterX-layout-outer-grid > .BetterX-layout-row { grid-template-columns: minmax(0, 1fr) !important; }
+    `);
 
     // X 新版布局中只改 header 内层 div 不一定会释放左栏占位；手动模式同时约束外层 header。
     // 仅在 >=500px 桌面/平板视口生效，避免手机窄屏被桌面左栏宽度侵占空间。
@@ -204,6 +250,17 @@
           width: ${leftbarWidth}px !important;
           min-width: 0 !important;
           max-width: ${leftbarWidth}px !important;
+        }
+        .BetterX-layout-left-col {
+          box-sizing: border-box !important;
+          width: ${leftbarWidth}px !important;
+          min-width: ${leftbarWidth}px !important;
+          max-width: ${leftbarWidth}px !important;
+        }
+        .BetterX-layout-left-col > .BetterX-layout-left-width-target {
+          ${leftbarWidth <= 120
+            ? '--x-sidebar-expanded: 0 !important; --x-sidebar-open: 0 !important; --x-sidebar-wide: 0 !important;'
+            : '--x-sidebar-wide: 1 !important; --x-sidebar-open: 1 !important;'}
         }
         .BetterX-layout-left-width-target > div,
         .BetterX-layout-left-width-target > div > div {
@@ -276,6 +333,12 @@
         .BetterX-layout-shell {
           width: 100% !important; max-width: none !important; min-width: 0 !important;
           margin-inline: 0 !important;
+          --x-main-column-width: 100% !important;
+          --x-timeline-max-width: none !important;
+        }
+        .BetterX-layout-outer-grid {
+          width: 100% !important; max-width: none !important; min-width: 0 !important;
+          justify-content: stretch !important;
         }
         .BetterX-layout-main {
           width: 100% !important; max-width: none !important; min-width: 0 !important;
@@ -289,6 +352,13 @@
           width: auto !important; max-width: none !important; min-width: 0 !important;
           flex: 1 1 0% !important; margin-inline: 0 !important;
         }
+        main.BetterX-layout-primary {
+          width: 100% !important; max-width: none !important; min-width: 0 !important;
+          --x-main-column-width: 100% !important; --x-timeline-max-width: none !important;
+        }
+        main.BetterX-layout-primary [class*="max-w-[var(--x-timeline-max-width"] {
+          max-width: none !important;
+        }
       `);
       if (hideSidebar && !hideLeftbar) {
         rules.push(`
@@ -296,6 +366,11 @@
           .BetterX-layout-shell {
             justify-content: flex-start !important;
             align-items: flex-start !important;
+          }
+          @media (min-width: 640px) {
+            .BetterX-layout-outer-grid {
+              grid-template-columns: auto minmax(0, 1fr) !important;
+            }
           }
           @media (min-width: 500px) {
             header[role="banner"] {
@@ -307,9 +382,36 @@
             }
           }
         `);
+      } else if (hideLeftbar && !hideSidebar) {
+        rules.push(`
+          .BetterX-layout-outer-grid > .BetterX-layout-row {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+          @media (min-width: 1024px) {
+            .BetterX-layout-outer-grid > .BetterX-layout-row {
+              grid-template-columns: minmax(0, 1fr) minmax(280px, 424px) !important;
+            }
+          }
+        `);
       }
     } else if (!autoWidth) {
       rules.push(`
+        .BetterX-layout-shell {
+          width: 100% !important;
+          max-width: min(100%, ${leftbarWidth + timelineWidth + 424}px) !important;
+          min-width: 0 !important;
+          --x-main-column-width: min(${timelineWidth}px, 100%) !important;
+          --x-timeline-max-width: min(${timelineWidth}px, 100%) !important;
+        }
+        .BetterX-layout-outer-grid {
+          width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        @media (min-width: 640px) {
+          .BetterX-layout-outer-grid {
+            grid-template-columns: auto minmax(0, 1fr) !important;
+          }
+        }
         .BetterX-layout-main {
           width: 100% !important; max-width: 100% !important; min-width: 0 !important;
           flex: 1 1 0% !important;
@@ -321,9 +423,24 @@
           width: 100% !important; max-width: 100% !important; min-width: 0 !important;
           justify-content: center !important; margin-inline: auto !important;
         }
+        .BetterX-layout-outer-grid > .BetterX-layout-row {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        @media (min-width: 1024px) {
+          .BetterX-layout-outer-grid > .BetterX-layout-row {
+            grid-template-columns: minmax(0, ${timelineWidth}px) minmax(0, 424px) !important;
+          }
+        }
         .BetterX-layout-primary {
           width: auto !important; max-width: ${timelineWidth}px !important; min-width: 0 !important;
           flex: 1 1 ${timelineWidth}px !important; margin-inline: auto !important;
+        }
+        main.BetterX-layout-primary {
+          width: 100% !important; max-width: min(${timelineWidth}px, 100%) !important; min-width: 0 !important;
+          margin-inline: auto !important;
+        }
+        main.BetterX-layout-primary [class*="max-w-[var(--x-timeline-max-width"] {
+          max-width: min(${timelineWidth}px, 100%) !important;
         }
         @media (min-width: 500px) {
           .BetterX-layout-left-width-target { width: ${leftbarWidth}px !important; }
@@ -384,12 +501,21 @@
         const target = item.closest('a, div[role="link"]');
         if (target) target.classList.add('BetterX-layout-clean-hidden');
       });
+      getLayoutScopeElements(root, 'nav a[href]').forEach((link) => {
+        if (link.closest('article, #BetterX-root')) return;
+        const href = link.getAttribute('href') || '';
+        const label = (link.textContent || link.getAttribute('aria-label') || '').trim();
+        if (LAYOUT_NAV_LABELS.has(label)
+            || /^\/i\/(?:premium|verified-orgs-signup|jf\/creators\/studio|monetization)(?:[/?#]|$)/i.test(href)) {
+          link.classList.add('BetterX-layout-clean-hidden');
+        }
+      });
       getLayoutScopeElements(root, '[data-testid="super-upsell-UpsellCardRenderProperties"]')
         .forEach((el) => el.classList.add('BetterX-layout-clean-hidden'));
       getLayoutScopeElements(root, '[aria-label]').forEach((element) => {
         const label = (element.getAttribute('aria-label') || '').trim();
         if (LAYOUT_SUBSCRIBE_LABELS.has(label)
-            || (element.matches('nav[role="navigation"]') && LAYOUT_FOOTER_LABELS.has(label))) {
+            || (element.matches('nav') && LAYOUT_FOOTER_LABELS.has(label))) {
           element.classList.add('BetterX-layout-clean-hidden');
         }
       });
@@ -399,237 +525,6 @@
         if (LAYOUT_SHOW_MORE_LABELS.has((link.textContent || '').trim())) link.classList.add('BetterX-layout-showmore-hidden');
       });
     }
-  }
-
-  // X virtualizes rows using their measured heights. Each card contributes half its
-  // height to the native scroll range; its content is shifted to the shorter lane.
-  // Full-width timeline notices reunite the lanes without moving React-owned nodes.
-  const WATERFALL_EXCLUDED_PATH_RE = /(?:\/status\/|^\/(?:compose|notifications|explore)(?:\/|$)|^\/i\/(?:connect_people|trends)(?:\/|$)|^\/i\/lists\/?$|^\/(?!i\/)[^/]+\/lists(?:\/|$)|\/(?:media|followers|following|verified_followers|followers_you_follow|subscribers|members)(?:\/|$))/i;
-  function isWaterfallExcludedRoute() {
-    if (WATERFALL_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
-    if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {
-      try {
-        if (new URLSearchParams(location.search || '').get('f') === 'user') return true;
-      } catch {}
-    }
-    return false;
-  }
-
-  let waterfall = null;
-  let waterfallDesktop = null;
-  function syncWaterfall(primary) {
-    const active = state.settings.layoutMasonry && layoutEnhancementsActive()
-      && !isWaterfallExcludedRoute();
-    if (active && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) return;
-    if (waterfall) { waterfall.dispose(); waterfall = null; }
-    if (!active) return;
-    primary ||= document.querySelector('main [data-testid="primaryColumn"]');
-    const cell = primary?.querySelector('section[role="region"] [data-testid="cellInnerDiv"] article[data-testid="tweet"]')?.closest('[data-testid="cellInnerDiv"]');
-    if (!cell) return;
-    waterfallDesktop ||= typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)') : { matches: true, addEventListener() {}, removeEventListener() {} };
-    const list = cell.parentElement;
-    const live = new Map();
-    const checkpoints = new Map(); // Only numbers and post IDs; never retain recycled DOM.
-    const intrinsic = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
-      && CSS.supports('height: calc-size(max-content, round(up, size, 1px) * .5 + 6px)');
-    let frame = 0, enabled = false, listWidth = 0;
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
-    const sizes = new ResizeObserver((entries) => {
-      let changed = false;
-      for (const entry of entries) {
-        if (entry.target === list) {
-          listWidth = entry.contentRect.width;
-          updateEnabled();
-          continue;
-        }
-        const row = live.get(entry.target.parentElement);
-        if (!row || row.body !== entry.target) continue;
-        const height = Math.ceil(entry.borderBoxSize[0].blockSize);
-        if (!row.card && height && row.body.querySelector('article[data-testid="tweet"]')) {
-          row.card = true; row.span = undefined; changed = true;
-        }
-        if (height !== row.height) { row.height = height; changed = true; }
-      }
-      if (changed) schedule();
-    });
-    function remove(node, row) {
-      sizes.unobserve(row.body);
-      node.classList.remove('BetterX-waterfall-right');
-      node.style.removeProperty('--bx-clear');
-      if (!intrinsic) node.style.removeProperty('--bx-row-height');
-      row.body.style.removeProperty('--bx-lane-y');
-      live.delete(node);
-    }
-    function syncChildren() {
-      for (const [node, row] of live) {
-        if (node.parentElement !== list || node.firstElementChild !== row.body) remove(node, row);
-      }
-      for (const node of list.children) {
-        if (live.has(node) || node.dataset.testid !== 'cellInnerDiv' || !node.firstElementChild) continue;
-        const article = node.querySelector('article[data-testid="tweet"]');
-        const id = article && (state.viewedArticleIds?.get(article) || extractStatusIdFromUrl(getStatusLink(article)));
-        const row = { body: node.firstElementChild, card: !!article, id, height: 0, before: undefined };
-        live.set(node, row);
-        sizes.observe(row.body, { box: 'border-box' });
-      }
-      schedule();
-    }
-    function place() {
-      frame = 0;
-      if (!enabled) return;
-      let delta;
-      for (const node of list.children) {
-        const row = live.get(node);
-        if (!row || !row.height) continue;
-        if (delta === undefined) delta = row.before ?? checkpoints.get(row.id) ?? 0;
-        if (row.before === delta && row.span === row.height) { delta = row.after; continue; }
-        row.before = delta; row.span = row.height;
-        if (row.id) {
-          checkpoints.set(row.id, delta);
-          if (checkpoints.size > 512) checkpoints.delete(checkpoints.keys().next().value);
-        }
-        const right = row.card && delta > 0;
-        const offset = (row.card ? -1 : 1) * Math.abs(delta) / 2;
-        node.classList.toggle('BetterX-waterfall-right', right);
-        row.body.style.setProperty('--bx-lane-y', `${offset}px`);
-        if (!row.card) node.style.setProperty('--bx-clear', `${offset}px`);
-        const span = row.height + (row.card ? 12 : 0);
-        if (!intrinsic) node.style.setProperty('--bx-row-height', `${row.card ? span / 2 : span + offset}px`);
-        row.after = delta = row.card ? delta + (right ? -span : span) : 0;
-      }
-    }
-    const children = new MutationObserver(syncChildren);
-    function updateEnabled() {
-      const next = waterfallDesktop.matches && listWidth >= 560;
-      if (next === enabled) return;
-      enabled = next;
-      list.classList.toggle('BetterX-waterfall', enabled);
-      if (enabled) { children.observe(list, { childList: true }); syncChildren(); }
-      else { children.disconnect(); for (const [node, row] of live) remove(node, row); checkpoints.clear(); }
-    }
-    sizes.observe(list);
-    waterfallDesktop.addEventListener('change', updateEnabled);
-    waterfall = { list, dispose() {
-      children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
-      waterfallDesktop.removeEventListener('change', updateEnabled);
-      list.classList.remove('BetterX-waterfall');
-      for (const [node, row] of live) remove(node, row);
-    } };
-  }
-  let longPostFeed = null;
-  let longPostSequence = 0;
-  function syncLongPostFeed(primary) {
-    if (!state.settings.foldLongPosts || /\/status\/|^\/compose(?:\/|$)/.test(location.pathname)) primary = null;
-    if (primary === longPostFeed?.primary) return;
-    if (longPostFeed) { longPostFeed.dispose(); longPostFeed = null; }
-    if (!primary) return;
-    const rows = new Map(), expanded = new Set();
-    let limit = window.innerHeight;
-    const clearControl = (row) => {
-      if (!row.button) return;
-      cancelAnimationFrame(row.scrollFrame);
-      row.button.remove(); row.button = null;
-      row.holder.classList.remove('BetterX-long-clipped');
-      row.holder.removeEventListener('focusin', row.focus);
-      if (row.ownedId === row.holder.id) row.holder.removeAttribute('id');
-    };
-    const renderState = (row, open) => {
-      row.holder.classList.toggle('BetterX-long-clipped', !open);
-      row.button.setAttribute('aria-expanded', String(open));
-      row.button.setAttribute('aria-label', uiText(open ? '收起' : '展开更多'));
-    };
-    const change = (row, open) => {
-      cancelAnimationFrame(row.scrollFrame);
-      if (open) {
-        expanded.add(row.id);
-        if (expanded.size > 512) expanded.delete(expanded.values().next().value);
-      } else expanded.delete(row.id);
-      renderState(row, open);
-    };
-    const update = (row) => {
-      if (row.height <= limit) { clearControl(row); return; }
-      if (row.button) return;
-      const button = row.button = document.createElement('button');
-      button.className = 'BetterX-long-toggle'; button.type = 'button';
-      if (!row.holder.id) row.holder.id = row.ownedId = `BetterX-long-${++longPostSequence}`;
-      button.setAttribute('aria-controls', row.holder.id);
-      button.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const open = button.getAttribute('aria-expanded') !== 'true';
-        change(row, open);
-        if (!open && document.activeElement === button) {
-          row.scrollFrame = requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
-        }
-      });
-      row.focus = (event) => {
-        if (button.getAttribute('aria-expanded') === 'false'
-            && event.target.getBoundingClientRect().bottom > row.holder.getBoundingClientRect().bottom) change(row, true);
-      };
-      row.holder.addEventListener('focusin', row.focus);
-      renderState(row, expanded.has(row.id));
-      row.holder.after(button);
-    };
-    const pendingUpdates = new Set();
-    let updateFrame = 0;
-    const flushUpdates = () => {
-      updateFrame = 0;
-      if (!pendingUpdates.size) return;
-      const batch = [...pendingUpdates];
-      pendingUpdates.clear();
-      for (const row of batch) {
-        if (rows.get(row.article) !== row) continue;
-        if (!row.article.isConnected) { forget(row.article, row); continue; }
-        update(row);
-      }
-    };
-    const scheduleUpdate = (row) => {
-      pendingUpdates.add(row);
-      if (!updateFrame) updateFrame = requestAnimationFrame(flushUpdates);
-    };
-    const sizes = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const row = rows.get(entry.target);
-        if (!row) continue;
-        if (!entry.target.isConnected) { forget(entry.target, row); continue; }
-        row.height = entry.borderBoxSize[0].blockSize;
-        scheduleUpdate(row);
-      }
-    });
-    function forget(article, row) {
-      pendingUpdates.delete(row);
-      sizes.unobserve(article);
-      clearControl(row);
-      rows.delete(article);
-    }
-    function track(article, id) {
-      const prev = rows.get(article), holder = article.parentElement;
-      if (prev && prev.id === id && prev.holder === holder) return;
-      if (prev) forget(article, prev);
-      if (!id || !primary.contains(article) || !holder?.closest('[data-testid="cellInnerDiv"]')
-          || holder.children.length !== 1 || article.closest('[role="dialog"]')) return;
-      rows.set(article, { article, holder, id, height: 0, button: null });
-      sizes.observe(article, { box: 'border-box' });
-    }
-    function resize() {
-      if (limit === window.innerHeight) return;
-      limit = window.innerHeight;
-      for (const row of rows.values()) scheduleUpdate(row);
-    }
-    window.addEventListener('resize', resize);
-    longPostFeed = { primary, track, untrack(article) {
-      const row = rows.get(article);
-      if (row) forget(article, row);
-    }, dispose() {
-      cancelAnimationFrame(updateFrame);
-      updateFrame = 0;
-      pendingUpdates.clear();
-      sizes.disconnect(); window.removeEventListener('resize', resize);
-      for (const row of rows.values()) clearControl(row);
-      rows.clear(); expanded.clear();
-    } };
-    primary.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
-      track(article, state.viewedArticleIds?.get(article) || extractStatusIdFromUrl(getStatusLink(article)));
-    });
   }
 
   function applyLayoutEnhancements() {

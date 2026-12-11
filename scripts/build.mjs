@@ -50,6 +50,7 @@ const parts = [
   'src/features/compact-media-layout.part.js',
   'src/features/ads-filter.part.js',
   'src/features/ads-layout.part.js',
+  'src/features/layout-feed-modes.part.js',
   'src/features/dismiss-widgets.part.js',
   'src/features/adult-spam.part.js',
   'src/posts/capture.part.js',

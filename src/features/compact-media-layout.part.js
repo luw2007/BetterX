@@ -101,12 +101,85 @@
     set.add(className);
   }
 
+  function isNewXMediaAttachmentChild(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.matches('article') || el.querySelector('article')) return false;
+    if (el.querySelector('[data-testid="cardPoll"], [role="radiogroup"]')) return false;
+    if (el.style?.aspectRatio || el.querySelector('[style*="aspect-ratio"], video')) return true;
+    const imgs = el.querySelectorAll('img');
+    for (const img of imgs) {
+      const src = img.currentSrc || img.getAttribute('src') || '';
+      if (!/profile_images|emoji|hashflags/i.test(src)) return true;
+    }
+    return false;
+  }
+
+  function isNewXCardAttachmentChild(el) {
+    if (!el) return false;
+    return Boolean(el.querySelector('img[src*="card_img"], a[href^="http"] img'));
+  }
+
+  function planNewXCompactMedia(article, plan) {
+    const attachments = getPostElements(article, '[id$="-attachments"]')[0];
+    if (!attachments || !attachments.children.length) return false;
+    const children = [...attachments.children];
+    const quoteChildren = children.filter((child) => child.matches('article') || child.querySelector('article'));
+    const mediaChildren = children.filter(isNewXMediaAttachmentChild);
+    if (!mediaChildren.length) return true;
+
+    if (quoteChildren.length) {
+      // 同时包含媒体与引用帖时，保持引用帖全宽，只对非引用媒体子节点限宽限高。
+      for (const mediaChild of mediaChildren) {
+        addPlannedCompactClass(plan, mediaChild, 'BetterX-compact-media-only');
+        if (isNewXCardAttachmentChild(mediaChild)) addPlannedCompactClass(plan, mediaChild, 'BetterX-inline-media-card');
+      }
+      return true;
+    }
+
+    const isCardMedia = mediaChildren.every(isNewXCardAttachmentChild);
+    const textEl = getPostElements(article, '[id$="-text"]')[0];
+    const hasText = Boolean(textEl && (textEl.textContent || '').trim());
+    if (hasText) {
+      const host = findLowestCommonAncestor(textEl, attachments, article);
+      const textSlot = host && directChildOf(host, textEl);
+      const mediaSlot = host && directChildOf(host, attachments);
+      if (host && textSlot && mediaSlot && textSlot !== mediaSlot
+          && !textSlot.contains(attachments) && !mediaSlot.contains(textEl)
+          && !mediaSlot.querySelector('[role="group"]')) {
+        const siblings = [...host.children];
+        const textIdx = siblings.indexOf(textSlot);
+        const mediaIdx = siblings.indexOf(mediaSlot);
+        if (textIdx >= 0 && mediaIdx > textIdx && mediaIdx - textIdx <= 2) {
+          addPlannedCompactClass(plan, host, 'BetterX-inline-media-host');
+          addPlannedCompactClass(plan, textSlot, 'BetterX-inline-media-text');
+          siblings.slice(textIdx + 1, mediaIdx).forEach((el) => addPlannedCompactClass(plan, el, 'BetterX-inline-media-text'));
+          addPlannedCompactClass(plan, mediaSlot, 'BetterX-inline-media-box');
+          if (isCardMedia) addPlannedCompactClass(plan, mediaSlot, 'BetterX-inline-media-card');
+          return true;
+        }
+      }
+    }
+
+    addPlannedCompactClass(plan, attachments, 'BetterX-compact-media-only');
+    if (isCardMedia) addPlannedCompactClass(plan, attachments, 'BetterX-inline-media-card');
+    return true;
+  }
+
   function planCompactMediaInContainer(article, container, isQuote, plan) {
+    if (!isQuote && planNewXCompactMedia(article, plan)) return;
     const withinScope = (el) => (isQuote ? true : !isInsideQuotedPost(article, el));
     const mediaEl = getPostElements(article, COMPACT_MEDIA_SELECTOR, container).find((el) => (
       withinScope(el) && isCompactableMediaElement(el)
     ));
-    if (!mediaEl) return;
+    if (!mediaEl) {
+      if (isQuote || article.parentElement?.closest('article')) {
+        const aspectMedia = getPostElements(article, 'div[style*="aspect-ratio"]', container).find((el) => (
+          !el.closest('[role="group"]') && el.querySelector('img, video')
+        ));
+        if (aspectMedia) addPlannedCompactClass(plan, aspectMedia, 'BetterX-compact-media-only');
+      }
+      return;
+    }
 
     const isCardMedia = Boolean(
       mediaEl.matches('[data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"], [data-testid="article-cover-image"]')

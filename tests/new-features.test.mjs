@@ -177,6 +177,35 @@ function createHarness(extra = {}) {
   assert.match(css, /@media \(min-width: 500px\)/, 'Desktop leftbar width must be guarded for mobile viewports');
   assert.doesNotMatch(css, /translate\(200px,\s*200px\)/, 'Hidden drawers must not translate off-screen and cause horizontal overflow');
   assert.match(css, /\[data-testid="GrokDrawer"\][^{]*\{[^}]*visibility:\s*hidden\s*!important;[^}]*width:\s*0\s*!important;/);
+  assert.match(css, /\.BetterX-layout-left-col\s*\{[^}]*width:\s*150px\s*!important;/);
+  assert.match(css, /main\.BetterX-layout-primary\s*\{[^}]*max-width:\s*min\(1400px,\s*100%\)\s*!important;/);
+
+  const narrowLeftCss = api.buildLayoutCss({
+    autoWidth: false,
+    timelineWidth: 900,
+    leftbarWidth: 80,
+    effectiveLeftbarWidth: 80,
+    hideLeftbar: false,
+    hideSidebar: false,
+    expandCenter: false,
+  });
+  assert.match(narrowLeftCss, /--x-sidebar-expanded:\s*0\s*!important;/, 'Narrow manual leftbar should collapse new X sidebar to icon mode');
+
+  api.state.settings.layoutMasonry = true;
+  const expandCss = api.buildLayoutCss({
+    autoWidth: true,
+    timelineWidth: 600,
+    leftbarWidth: 256,
+    effectiveLeftbarWidth: 256,
+    hideLeftbar: true,
+    hideSidebar: true,
+    expandCenter: true,
+  });
+  assert.match(expandCss, /\.BetterX-layout-left-col\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(expandCss, /\.BetterX-layout-sidebar\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(expandCss, /\.BetterX-layout-outer-grid > \.BetterX-layout-row\s*\{\s*grid-column:\s*1 \/ -1\s*!important;/);
+  assert.match(expandCss, /\.BetterX-waterfall > li\.BetterX-waterfall-card\s*\{\s*width:\s*calc\(50% - 6px\)\s*!important;/);
+  api.state.settings.layoutMasonry = false;
 }
 
 // 5. Markdown metadata helpers: metric token parsing & title derivation

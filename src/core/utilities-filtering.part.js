@@ -468,7 +468,7 @@
 
   function isOwnPostMetadata(article, element) {
     if (element.closest('article') !== article) return false;
-    const embedded = element.closest('[data-testid="tweetText"], [data-testid="quoteTweet"], [data-testid="quoteTweetContainer"], [data-testid="twitterArticleReadView"], blockquote');
+    const embedded = element.closest('[data-testid="tweetText"], [id$="-text"], [data-testid="quoteTweet"], [data-testid="quoteTweetContainer"], [data-testid="twitterArticleReadView"], blockquote');
     return !embedded || !article.contains(embedded);
   }
 
@@ -588,7 +588,8 @@
 
   // 精确提取正文，避免把作者名 / 时间 / 互动数一起塞进来
   function extractText(article) {
-    const nodes = getPostElements(article, '[data-testid="tweetText"]');
+    let nodes = getPostElements(article, '[data-testid="tweetText"]');
+    if (!nodes.length) nodes = getPostElements(article, '[id$="-text"]');
     let merged = nodes.map((node) => getPostElementText(node).trim()).filter(Boolean).join('\n');
     if (!merged) {
       const [langNode] = getPostElements(article, 'div[lang]');

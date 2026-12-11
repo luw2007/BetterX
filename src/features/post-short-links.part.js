@@ -133,7 +133,7 @@
 
   function isInlineTextUrlAnchor(anchor) {
     if (!anchor || !anchor.closest) return false;
-    if (!anchor.closest('[data-testid="tweetText"], [data-testid="twitterArticleRichTextView"], [data-testid="longformRichTextComponent"]')) return false;
+    if (!anchor.closest('[data-testid="tweetText"], [id$="-text"], [data-testid="twitterArticleRichTextView"], [data-testid="longformRichTextComponent"]')) return false;
     return !anchor.querySelector('img, svg, video, div, figure, picture');
   }
 

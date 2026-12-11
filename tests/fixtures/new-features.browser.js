@@ -327,5 +327,133 @@
         await api.state.dbWriteQueue;
       }
     });
+
+    await check('new X Tailwind/semantic DOM supports layout modes, compact media, short links, markdown and dismiss widgets', async () => {
+      const previous = { ...api.state.settings };
+      const previousUrl = location.href;
+      const previousHistory = history.state;
+      const legacyMain = document.querySelector('main[role="main"]');
+      const legacyDisplay = legacyMain.style.display;
+      const legacyPrimary = legacyMain.querySelector('[data-testid="primaryColumn"]');
+      const legacyPrimaryParent = legacyPrimary?.parentElement;
+      const legacyPrimaryNext = legacyPrimary?.nextSibling;
+      legacyPrimary?.remove();
+      legacyMain.style.display = 'none';
+
+      const appFrame = document.createElement('div');
+      appFrame.className = 'group/app-frame';
+      appFrame.style.cssText = 'max-width:1280px;margin:0 auto;display:flex;flex-direction:column;--x-main-column-width:600px;';
+      appFrame.innerHTML = `
+        <div class="outer-grid" style="display:grid;grid-template-columns:auto 1fr;width:100%;">
+          <div class="left-col" style="width:256px;">
+            <div class="left-sticky" style="width:256px;--x-sidebar-expanded:1;">
+              <nav aria-label="主要">
+                <a href="/home">主页</a>
+                <a href="/i/premium">订阅</a>
+                <a href="/i/money">Money</a>
+              </nav>
+            </div>
+          </div>
+          <div class="content-row" style="grid-column-start:2;display:grid;grid-template-columns:var(--x-main-column-width) minmax(0,1fr);">
+            <main style="width:100%;max-width:var(--x-main-column-width);margin:0 auto;display:flex;flex-direction:column;">
+              <div class="max-w-[var(--x-timeline-max-width,600px)]" style="width:100%;max-width:var(--x-timeline-max-width,600px);margin:0 auto;">
+                <ul style="position:relative;width:100%;height:900px;list-style:none;margin:0;padding:0;">
+                  <li style="position:absolute;top:0;left:0;width:100%;">
+                    <div role="article">
+                      <a href="/dev_user/status/950001" tabindex="-1"></a>
+                      <article role="none">
+                        <div style="display:flex;gap:8px;">
+                          <div style="width:40px;flex:none;"></div>
+                          <div style="display:flex;flex-direction:column;flex:1;min-width:0;">
+                            <div>
+                              <div><a href="/dev_user">Dev User</a> <span>@dev_user</span> <a href="/dev_user/status/950001"><time datetime="2026-12-11T08:00:00Z">1h</time></a></div>
+                              <div dir="auto"><span id="_r_1_-text">Check out <a href="https://github.com/example/betterx-new-dom">github.com/example/betterx…</a></span></div>
+                            </div>
+                            <div id="_r_1_-attachments">
+                              <div style="aspect-ratio:16/9;"><img src="https://pbs.twimg.com/media/NewDomPhoto1.jpg" alt="diagram" style="width:100%;height:320px;"></div>
+                            </div>
+                            <div><div id="_r_1_-counts" role="group" aria-label="4 回复、2 转帖、19 点赞、120 次观看"></div></div>
+                          </div>
+                        </div>
+                      </article>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </main>
+            <aside style="width:424px;display:flex;flex-direction:column;">
+              <section id="new-whats-new"><h2>有什么新鲜事</h2><a href="/explore">显示更多</a></section>
+              <section id="new-who-to-follow"><h2>推荐关注</h2><a href="/i/connect_people?user_id=1">显示更多</a></section>
+              <nav aria-label="页脚"><a href="/tos">条款</a></nav>
+            </aside>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(appFrame);
+
+      try {
+        history.replaceState(null, '', '/home');
+        api.applySettingsSnapshot({
+          ...previous,
+          layoutEnabled: true,
+          layoutAutoWidth: true,
+          layoutHideSidebar: true,
+          layoutHideLeftbar: false,
+          layoutFillCenter: false,
+          layoutCleanNavigation: true,
+          compactMediaLayout: true,
+          expandPostShortLinks: true,
+          hideWhatsHappening: true,
+          hideWhoToFollow: true,
+          hideMoney: true,
+        });
+        api.applyLayoutEnhancements();
+        api.applyCompactMediaLayout(appFrame);
+        api.applyPostShortLinks(appFrame);
+        api.applyDismissWidgetHiding();
+        await nextFrame();
+
+        const newMain = appFrame.querySelector('main');
+        const newAside = appFrame.querySelector('aside');
+        const newLeft = appFrame.querySelector('.left-col');
+        assert(newMain.classList.contains('BetterX-layout-primary'), 'New X <main> was not marked BetterX-layout-primary');
+        assert(getComputedStyle(newAside).display === 'none', 'New X <aside> was not hidden when layoutHideSidebar=true');
+        assert(appFrame.querySelector('a[href="/i/premium"]').classList.contains('BetterX-layout-clean-hidden'), 'New X nav premium link was not cleaned');
+        assert(appFrame.querySelector('nav[aria-label="页脚"]').classList.contains('BetterX-layout-clean-hidden'), 'New X footer nav was not cleaned');
+        assert(appFrame.querySelector('#new-whats-new').classList.contains('BetterX-whatsnew-hidden'), 'New X What\'s happening card was not hidden');
+        assert(appFrame.querySelector('#new-who-to-follow').classList.contains('BetterX-who-to-follow-hidden'), 'New X Who to follow card was not hidden');
+        assert(appFrame.querySelector('a[href="/i/money"]').classList.contains('BetterX-money-hidden'), 'New X Money link was not hidden');
+
+        // Compact media + short link + markdown
+        const newArticle = appFrame.querySelector('article');
+        assert(newArticle.querySelector('.BetterX-inline-media-host'), 'New X compact media host was not applied');
+        assert(newArticle.querySelector('#_r_1_-attachments').classList.contains('BetterX-inline-media-box'), 'New X attachments box was not marked inline media box');
+        const expandedLink = newArticle.querySelector('a.BetterX-expanded-link');
+        assert(expandedLink && expandedLink.textContent === 'https://github.com/example/betterx-new-dom', 'New X truncated link inside [id$="-text"] was not expanded');
+        const md = api.buildPostMarkdown(newArticle);
+        assert(md.includes('Check out [https://github.com/example/betterx-new-dom](https://github.com/example/betterx-new-dom)'), 'New X Markdown missed body text: ' + md);
+        assert(md.includes('阅读 120'), 'New X Markdown missed engagement metrics: ' + md);
+
+        // Hide leftbar mode releases col-start-2
+        api.applySettingsSnapshot({ ...api.state.settings, layoutHideLeftbar: true, layoutHideSidebar: false });
+        api.applyLayoutEnhancements();
+        await nextFrame();
+        assert(getComputedStyle(newLeft).display === 'none', 'New X left column was not hidden');
+        assert(document.documentElement.scrollWidth - window.innerWidth <= 1, 'New X hideLeftbar caused horizontal overflow');
+
+        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true };
+      } finally {
+        appFrame.remove();
+        if (legacyPrimary && legacyPrimaryParent) legacyPrimaryParent.insertBefore(legacyPrimary, legacyPrimaryNext || null);
+        legacyMain.style.display = legacyDisplay;
+        history.replaceState(previousHistory, '', previousUrl);
+        api.applySettingsSnapshot(previous);
+        api.applyLayoutEnhancements();
+        api.applyCompactMediaLayout(document);
+        api.applyPostShortLinks(document);
+        api.applyDismissWidgetHiding();
+        await api.state.dbWriteQueue;
+      }
+    });
   };
 })();

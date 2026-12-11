@@ -125,7 +125,7 @@
         if (state.settings.restoreMediaGrid && mutation.type === 'childList'
             && mutationElement?.matches('[data-testid="ScrollSnap-List"]')) pendingRoots.add(mutationElement);
         if (state.settings.hideReposts && mutation.removedNodes?.length
-            && mutationElement?.closest('article.BetterX-repost-hidden')) pendingRoots.add(mutationElement);
+            && mutationElement?.closest('article.BetterX-repost-hidden, [role="article"].BetterX-repost-hidden')) pendingRoots.add(mutationElement);
         if (state.settings.hideAds && mutationElement && (mutation.type === 'attributes' || mutation.removedNodes?.length)) {
           if (mutationElement.closest('article')) pendingRoots.add(mutationElement);
           if (mutationElement.closest(PROMOTED_TREND_MARKED_SELECTOR)
@@ -185,9 +185,9 @@
           if (state.settings.hideAds) sweepStandaloneAds(node);
           if (state.settings.hideNfl) sweepNflEntries(node);
           if (dismissWidgetsActive()) sweepDismissWidgets(node);
-          if (state.settings.hideWhoToFollow && node.closest?.('[data-testid="primaryColumn"]')
-              && (node.matches?.('[data-testid="cellInnerDiv"], [data-testid="UserCell"], a[href*="/i/connect_people"]')
-                || node.querySelector?.('[data-testid="UserCell"], a[href*="/i/connect_people"], h2'))) {
+          if (state.settings.hideWhoToFollow && node.closest?.('[data-testid="primaryColumn"], main')
+              && (node.matches?.('[data-testid="cellInnerDiv"], [data-testid="UserCell"], a[href*="/i/connect_people"], li')
+                || node.querySelector?.('[data-testid="UserCell"], a[href*="/i/connect_people"], h2, h3'))) {
             needImmediateInlineWhoToFollow = true;
           }
           harvestFollowingControlsFromRoot(node);
@@ -205,7 +205,7 @@
         }
         if (mutation.removedNodes && mutation.removedNodes.length) {
           hadRemoval = true;
-          if (state.settings.hideWhoToFollow && mutationElement?.closest?.('[data-testid="primaryColumn"]')) {
+          if (state.settings.hideWhoToFollow && mutationElement?.closest?.('[data-testid="primaryColumn"], main')) {
             needImmediateInlineWhoToFollow = true;
           }
           for (const node of mutation.removedNodes) unobserveArticleViews(node);
