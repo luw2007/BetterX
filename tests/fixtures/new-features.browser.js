@@ -352,6 +352,7 @@
                 <a href="/i/premium">订阅</a>
                 <a href="/i/money">Money</a>
               </nav>
+              <div id="new-nav-compose"><a href="/compose/post" aria-label="帖子">帖子</a></div>
             </div>
           </div>
           <div class="content-row" style="grid-column-start:2;display:grid;grid-template-columns:var(--x-main-column-width) minmax(0,1fr);">
@@ -414,6 +415,7 @@
           hideWhoToFollow: true,
           hideMoney: true,
           hideQuickCompose: true,
+          hideNavCompose: true,
         });
         api.applyLayoutEnhancements();
         api.applyCompactMediaLayout(appFrame);
@@ -433,6 +435,7 @@
         assert(appFrame.querySelector('#new-who-to-follow').classList.contains('BetterX-who-to-follow-hidden'), 'New X Who to follow card was not hidden');
         assert(appFrame.querySelector('a[href="/i/money"]').classList.contains('BetterX-money-hidden'), 'New X Money link was not hidden');
         assert(getComputedStyle(appFrame.querySelector('#new-quick-compose')).display === 'none', 'New X home quick-compose box was not hidden');
+        assert(getComputedStyle(appFrame.querySelector('#new-nav-compose')).display === 'none', 'New X left sidebar Post button was not hidden');
 
         // Compact media + short link + markdown
         const newArticle = appFrame.querySelector('article');

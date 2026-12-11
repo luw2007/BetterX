@@ -257,6 +257,7 @@
       }
     }
     syncQuickComposeHidingRoot();
+    document.documentElement?.classList?.toggle('BetterX-hide-nav-compose', !!state.settings.hideNavCompose);
     if (dismissWidgetsActive()) sweepDismissWidgets();
   }
 

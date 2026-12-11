@@ -1,4 +1,46 @@
   const BETTERX_STYLE_PANEL = `
+      .BetterX-dialog-overlay {
+        position: fixed; inset: 0; z-index: 2147483646;
+        display: flex; align-items: center; justify-content: center;
+        padding: 18px; background: rgba(0,0,0,.64); backdrop-filter: blur(4px);
+        color: var(--xv-text);
+      }
+      .BetterX-dialog {
+        position: relative;
+        width: min(92vw, 460px); max-height: min(82vh, 640px); overflow: auto;
+        padding: 20px; border: 1px solid var(--xv-border); border-radius: 16px;
+        background: var(--xv-panel-bg); box-shadow: 0 18px 64px rgba(0,0,0,.55);
+      }
+      .BetterX-dialog.has-close-icon .BetterX-dialog-title { padding-right: 38px; }
+      .BetterX-dialog-close {
+        position: absolute; top: 12px; right: 12px; z-index: 1;
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px;
+        background: transparent; color: var(--xv-muted); cursor: pointer;
+      }
+      .BetterX-dialog-close[hidden] { display: none !important; }
+      .BetterX-dialog-close:hover { background: var(--xv-chip-bg); color: var(--xv-text); }
+      .BetterX-dialog-close:focus-visible { outline: 2px solid var(--xv-accent); outline-offset: 2px; }
+      .BetterX-dialog-close svg { width: 20px; height: 20px; fill: currentColor; }
+      .BetterX-dialog-body { font-size: 14px; line-height: 1.65; color: var(--xv-text); }
+      .BetterX-dialog-body p { margin: 0 0 10px; }
+      .BetterX-dialog-body ul { margin: 0 0 12px; padding-left: 22px; }
+      .BetterX-dialog-body li { margin: 4px 0; }
+      .BetterX-dialog-body code {
+        padding: 1px 5px; border-radius: 5px; background: var(--xv-chip-bg);
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .92em;
+      }
+      .BetterX-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 18px; }
+      .BetterX-dialog-actions .BetterX-btn { min-width: 104px; padding: 9px 14px; font-size: 14px; }
+      .BetterX-notification-differences { display: flex; flex-direction: column; box-sizing: border-box; width: min(92vw, 560px); overflow: hidden; }
+      .BetterX-notification-differences .BetterX-dialog-title, .BetterX-notification-differences .BetterX-dialog-actions { flex: none; }
+      .BetterX-notification-differences .BetterX-dialog-body { flex: 0 1 auto; overflow: auto; min-height: 48px; }
+      .BetterX-notification-diff-list { flex: 1 1 auto; min-height: 48px; overflow: auto; list-style: none; padding: 0; margin: 4px 0; }
+      .BetterX-notification-diff-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--xv-border); }
+      .BetterX-notification-diff-list a { color: var(--xv-accent); overflow-wrap: anywhere; }
+      .BetterX-notification-diff-list li > span { flex: none; color: var(--xv-muted); font-size: 12px; }
+      .BetterX-notification-diff-progress { flex: none; margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; color: var(--xv-muted); }
+      .BetterX-notification-diff-counts { flex: none; margin: 0 0 10px; font-size: 13px; color: var(--xv-muted); }
       .BetterX-screenshot-menu-item {
         display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 44px;
         box-sizing: border-box; font: inherit; font-weight: 700; cursor: pointer;

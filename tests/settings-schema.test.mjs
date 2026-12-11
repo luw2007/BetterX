@@ -124,7 +124,7 @@ for (const right of [-1, Infinity, '26']) {
   }).badgePos)), { left: 12, bottom: 34 }, '无效的右侧边距应忽略，并保留旧版坐标');
 }
 assert.equal(api.DEFAULT_SETTINGS.silentDownload, false);
-const hideSettings = ['hideAds','hideNfl','hideReposts','hideWhatsHappening','hideWhoToFollow','hideMoney','hideQuickCompose'];
+const hideSettings = ['hideAds','hideNfl','hideReposts','hideWhatsHappening','hideWhoToFollow','hideMoney','hideQuickCompose','hideNavCompose'];
 for(const key of hideSettings){
   assert.equal(api.DEFAULT_SETTINGS[key],false);
   assert.equal(api.sanitizeSettings({[key]:false})[key],false);

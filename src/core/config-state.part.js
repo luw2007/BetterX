@@ -202,6 +202,7 @@
     hideWhoToFollow: bool(false, bind('hideWhoToFollowEl', '#BetterX-hide-who-to-follow'), ['dismissWidgets']),
     hideMoney: bool(false, bind('hideMoneyEl', '#BetterX-hide-money'), ['dismissWidgets']),
     hideQuickCompose: bool(false, bind('hideQuickComposeEl', '#BetterX-hide-quick-compose'), ['dismissWidgets']),
+    hideNavCompose: bool(false, bind('hideNavComposeEl', '#BetterX-hide-nav-compose'), ['dismissWidgets']),
     hideAdultSpam: bool(false, bind('hideAdultSpamEl', '#BetterX-hide-adult-spam'), ['adultSpam']),
     adultSpamCustomRulesEnabled: bool(true, bind('adultSpamCustomRulesEl', '#BetterX-adultspam-custom-enabled'), ['adultSpam']),
     adultSpamLevel: setting('balanced', ['enum', ['conservative', 'balanced']], bind('adultSpamLevelEl', '#BetterX-adultspam-level', 'value'), ['adultSpam']),
