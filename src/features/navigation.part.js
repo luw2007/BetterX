@@ -348,6 +348,7 @@
       }
       if (navigationRefreshReady) {
         if (state.settings.hideReposts) syncRepostHidingRoot();
+        if (state.settings.hideQuickCompose) syncQuickComposeHidingRoot();
         refreshAuthorLinks();
       }
       if (!fromHistory && currentProfile && currentProfile !== previousProfile

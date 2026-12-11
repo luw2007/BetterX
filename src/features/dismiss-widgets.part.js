@@ -1,6 +1,6 @@
   const DISMISS_WIDGET_RULES = [
     { key: 'hideWhatsHappening', className: 'BetterX-whatsnew-hidden', rootClass: 'BetterX-hide-whatsnew',
-      selector: 'section[role="region"], aside section', resolve: getWhatsHappeningContainer, bindings: new WeakMap() },
+      selector: 'section[role="region"], aside section, aside[role="complementary"]', resolve: getWhatsHappeningContainer, bindings: new WeakMap() },
     { key: 'hideWhoToFollow', className: 'BetterX-who-to-follow-hidden', rootClass: 'BetterX-hide-who-to-follow',
       selector: 'aside[role="complementary"], aside section', resolve: getWhoToFollowContainer, bindings: new WeakMap() },
     { key: 'hideMoney', className: 'BetterX-money-hidden', rootClass: 'BetterX-hide-money',
@@ -30,6 +30,8 @@
     return container;
   }
 
+  const LIVE_ON_X_SELECTOR = '[data-fleetline-rows], a[href^="/i/spaces/"], a[href^="/i/broadcasts/"]';
+
   function getWhatsHappeningContainer(region) {
     if (!isOutsidePostContent(region) || region.querySelector('article, [data-testid="tweet"]')) return null;
     if (region.matches('section[role="region"]')) {
@@ -38,9 +40,15 @@
           || !region.querySelector('a[href="/explore/tabs/for-you"], a[href^="/explore/tabs/for-you?"]')) return null;
       return getExclusiveWidgetContainer(region);
     }
+    if (region.matches('aside[role="complementary"]')) {
+      if (region.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR) || !region.querySelector(LIVE_ON_X_SELECTOR)) return null;
+      return getExclusiveWidgetContainer(region);
+    }
     if (region.matches('aside section') && !region.parentElement?.closest('section')) {
       if (region.querySelector(WHO_TO_FOLLOW_LINK_SELECTOR)) return null;
-      if (!region.querySelector('a[href="/explore"], a[href^="/explore?"], a[href^="/explore/"]')) return null;
+      const isExploreCard = Boolean(region.querySelector('a[href="/explore"], a[href^="/explore?"], a[href^="/explore/"]'));
+      const isLiveOnXCard = Boolean(region.querySelector(LIVE_ON_X_SELECTOR));
+      if (!isExploreCard && !isLiveOnXCard) return null;
       return region;
     }
     return null;
@@ -235,6 +243,11 @@
     if (state.settings.hideWhoToFollow) sweepInlineWhoToFollow(scope);
   }
 
+  function syncQuickComposeHidingRoot() {
+    const active = Boolean(state.settings.hideQuickCompose && /^\/(?:home)?\/?$/i.test(location.pathname || ''));
+    document.documentElement?.classList?.toggle('BetterX-hide-quick-compose', active);
+  }
+
   function applyDismissWidgetHiding() {
     for (const rule of DISMISS_WIDGET_RULES) {
       document.documentElement.classList.toggle(rule.rootClass, !!state.settings[rule.key]);
@@ -243,6 +256,7 @@
         rule.bindings = new WeakMap();
       }
     }
+    syncQuickComposeHidingRoot();
     if (dismissWidgetsActive()) sweepDismissWidgets();
   }
 

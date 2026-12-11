@@ -273,6 +273,8 @@
             <div class="BetterX-adv-label">隐藏侧栏的“推荐关注”卡片；关注者列表和帖子内容不受影响，关闭此开关后会恢复显示。</div>
             <label class="BetterX-field inline"><input type="checkbox" id="BetterX-hide-money" /> 关闭Money</label>
             <div class="BetterX-adv-label">隐藏导航和菜单中的 Money 入口；关闭此开关后会恢复显示。</div>
+            <label class="BetterX-field inline"><input type="checkbox" id="BetterX-hide-quick-compose" /> 关闭快速发帖</label>
+            <div class="BetterX-adv-label">隐藏主页时间线顶部的快速发帖框；左侧“发帖”按钮、弹窗发帖和回复框不受影响，关闭后会恢复显示。</div>
           </div>
         </details>
         <details class="BetterX-advanced BetterX-settings-card">

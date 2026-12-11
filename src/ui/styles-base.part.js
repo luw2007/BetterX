@@ -216,7 +216,9 @@
       html.BetterX-hide-reposts article[data-testid="tweet"].BetterX-repost-hidden,
       html.BetterX-hide-reposts [role="article"].BetterX-repost-hidden,
       html.BetterX-hide-reposts article.BetterX-repost-hidden,
-      html.BetterX-hide-money .BetterX-money-hidden { display: none !important; }
+      html.BetterX-hide-money .BetterX-money-hidden,
+      html.BetterX-hide-quick-compose main > div > div:has(> form textarea):not(:has(article)),
+      html.BetterX-hide-quick-compose [data-testid="primaryColumn"] > div > div:has([data-testid="tweetTextarea_0"]):has([data-testid="tweetButtonInline"]):not(:has(article)) { display: none !important; }
       .BetterX-adult-spam-hidden { display: none !important; }
       div:has(> .BetterX-author-links) { overflow: visible !important; }
       .BetterX-author-links { display: inline-flex; align-self: center; flex: none; color-scheme: light; }

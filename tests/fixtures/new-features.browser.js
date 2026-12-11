@@ -356,7 +356,10 @@
           </div>
           <div class="content-row" style="grid-column-start:2;display:grid;grid-template-columns:var(--x-main-column-width) minmax(0,1fr);">
             <main style="width:100%;max-width:var(--x-main-column-width);margin:0 auto;display:flex;flex-direction:column;">
-              <div class="max-w-[var(--x-timeline-max-width,600px)]" style="width:100%;max-width:var(--x-timeline-max-width,600px);margin:0 auto;">
+              <div style="display:flex;flex-direction:column;">
+                <header class="x-page-header-surface sticky" style="height:57px;">主页</header>
+                <div id="new-quick-compose" style="height:108px;"><form><textarea aria-label="有什么新鲜事？"></textarea></form></div>
+                <div class="max-w-[var(--x-timeline-max-width,600px)]" style="width:100%;max-width:var(--x-timeline-max-width,600px);margin:0 auto;">
                 <ul style="position:relative;width:100%;height:900px;list-style:none;margin:0;padding:0;">
                   <li style="position:absolute;top:0;left:0;width:100%;">
                     <div role="article">
@@ -380,9 +383,11 @@
                   </li>
                 </ul>
               </div>
+              </div>
             </main>
             <aside style="width:424px;display:flex;flex-direction:column;">
               <div class="new-search-wrap"><div><form role="search"><input data-testid="SearchBox_Search_Input"></form></div></div>
+              <section id="new-live-on-x"><h2>X 上的直播</h2><ul data-fleetline-rows="true"><li><a href="/i/spaces/1abc/peek">Live Space</a></li></ul></section>
               <section id="new-whats-new"><h2>有什么新鲜事</h2><a href="/explore">显示更多</a></section>
               <section id="new-who-to-follow"><h2>推荐关注</h2><a href="/i/connect_people?user_id=1">显示更多</a></section>
               <nav aria-label="页脚"><a href="/tos">条款</a></nav>
@@ -408,6 +413,7 @@
           hideWhatsHappening: true,
           hideWhoToFollow: true,
           hideMoney: true,
+          hideQuickCompose: true,
         });
         api.applyLayoutEnhancements();
         api.applyCompactMediaLayout(appFrame);
@@ -422,9 +428,11 @@
         assert(getComputedStyle(newAside).display === 'none', 'New X <aside> was not hidden when layoutHideSidebar=true');
         assert(appFrame.querySelector('a[href="/i/premium"]').classList.contains('BetterX-layout-clean-hidden'), 'New X nav premium link was not cleaned');
         assert(appFrame.querySelector('nav[aria-label="页脚"]').classList.contains('BetterX-layout-clean-hidden'), 'New X footer nav was not cleaned');
+        assert(appFrame.querySelector('#new-live-on-x').classList.contains('BetterX-whatsnew-hidden'), 'New X Live on X card was not hidden');
         assert(appFrame.querySelector('#new-whats-new').classList.contains('BetterX-whatsnew-hidden'), 'New X What\'s happening card was not hidden');
         assert(appFrame.querySelector('#new-who-to-follow').classList.contains('BetterX-who-to-follow-hidden'), 'New X Who to follow card was not hidden');
         assert(appFrame.querySelector('a[href="/i/money"]').classList.contains('BetterX-money-hidden'), 'New X Money link was not hidden');
+        assert(getComputedStyle(appFrame.querySelector('#new-quick-compose')).display === 'none', 'New X home quick-compose box was not hidden');
 
         // Compact media + short link + markdown
         const newArticle = appFrame.querySelector('article');
