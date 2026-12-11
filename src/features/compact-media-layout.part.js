@@ -221,6 +221,7 @@
   }
 
   function isFocalDetailTweet(article) {
+    if (article.closest('.BetterX-waterfall')) return false;
     const pathname = location.pathname || '';
     if (/\/status\/\d+\/(?:photo|video)\/\d+(?:\/|$)/i.test(pathname)) {
       return article.getAttribute('tabindex') === '-1' || article.classList.contains('BetterX-compact-media-skip');

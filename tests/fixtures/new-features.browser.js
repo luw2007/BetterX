@@ -511,6 +511,14 @@
         await nextFrame();
         assert(feedList.classList.contains('BetterX-waterfall'), 'Closing photo lightbox must keep waterfall active');
 
+        // Clicking a post (/home -> /status/<id>) must keep outgoing waterfall intact until React unmounts the old list
+        history.pushState(null, '', '/dev_user/status/950001');
+        api.applyLayoutEnhancements();
+        api.applyCompactMediaLayout(appFrame);
+        assert(feedList.classList.contains('BetterX-waterfall'), 'Outgoing /home waterfall must not snap to 1-column before unmount');
+        assert(!newArticle.classList.contains('BetterX-compact-media-skip'), 'Outgoing /home waterfall card must not un-compact before unmount');
+        history.replaceState(null, '', '/home');
+
         return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true, manualWidthCollapse: true, lightboxStable: true };
       } finally {
         appFrame.remove();

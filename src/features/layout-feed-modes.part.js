@@ -20,11 +20,12 @@
   let waterfallDesktop = null;
   function syncWaterfall(primary) {
     const enabledLayout = state.settings.layoutMasonry && layoutEnhancementsActive();
-    // 点开帖子图片/视频灯箱时 URL 临时变为 /status/.../photo/1，但底层时间线仍在 DOM 中；保留现有瀑布流避免背景跳动。
-    if (enabledLayout && isMediaLightboxRoute() && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) {
-      return;
+    const excludedRoute = isWaterfallExcludedRoute();
+    if (enabledLayout && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) {
+      // 灯箱或 SPA 跳转过渡期 URL 会先于 React 卸载旧列表变更；保留退场中的旧列表直到其断开或被详情/用户列表替换，避免跳回单栏抖动。
+      if (!excludedRoute || isMediaLightboxRoute() || !waterfall.hasReplacedContent()) return;
     }
-    const active = enabledLayout && !isWaterfallExcludedRoute();
+    const active = enabledLayout && !excludedRoute;
     if (active && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) return;
     if (waterfall) { waterfall.dispose(); waterfall = null; }
     if (!active) return;
@@ -48,7 +49,7 @@
     let frame = 0, enabled = false, listWidth = 0;
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
     const sizes = new ResizeObserver((entries) => {
-      if (isMediaLightboxRoute()) return;
+      if (isWaterfallExcludedRoute()) return;
       let changed = false;
       for (const entry of entries) {
         if (entry.target === list) {
@@ -75,10 +76,12 @@
       row.body.style.removeProperty('--bx-lane-y');
       live.delete(node);
     }
-    function syncChildren() {
+    function syncChildren(immediate = false) {
+      if (isWaterfallExcludedRoute()) return;
       for (const [node, row] of live) {
         if (node.parentElement !== list || node.firstElementChild !== row.body) remove(node, row);
       }
+      const added = [];
       for (const node of list.children) {
         if (live.has(node) || !isRowNode(node) || !node.firstElementChild) continue;
         const article = findRowArticle(node);
@@ -86,9 +89,16 @@
         const row = { body: node.firstElementChild, card: !!article, id, height: 0, before: undefined };
         if (row.card) node.classList.add('BetterX-waterfall-card');
         live.set(node, row);
-        sizes.observe(row.body, { box: 'border-box' });
+        added.push(row);
       }
-      schedule();
+      if (immediate && added.length) {
+        for (const row of added) {
+          row.height = Math.ceil(row.body.getBoundingClientRect().height);
+        }
+      }
+      for (const row of added) sizes.observe(row.body, { box: 'border-box' });
+      if (immediate) place();
+      else schedule();
     }
     function place() {
       frame = 0;
@@ -114,28 +124,38 @@
         row.after = delta = row.card ? delta + (right ? -span : span) : 0;
       }
     }
-    const children = new MutationObserver(syncChildren);
-    function updateEnabled() {
+    const children = new MutationObserver(() => syncChildren(false));
+    function updateEnabled(immediate = false) {
       const next = waterfallDesktop.matches && listWidth >= 560;
       if (next === enabled) return;
       enabled = next;
       list.classList.toggle('BetterX-waterfall', enabled);
-      if (enabled) { children.observe(list, { childList: true }); syncChildren(); }
+      if (enabled) { children.observe(list, { childList: true }); syncChildren(immediate); }
       else { children.disconnect(); for (const [node, row] of live) remove(node, row); checkpoints.clear(); }
     }
+    const onDesktopChange = () => updateEnabled(false);
+    listWidth = list.getBoundingClientRect().width;
+    updateEnabled(true);
     sizes.observe(list);
-    waterfallDesktop.addEventListener('change', updateEnabled);
-    waterfall = { list, dispose() {
-      children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
-      waterfallDesktop.removeEventListener('change', updateEnabled);
-      list.classList.remove('BetterX-waterfall');
-      for (const [node, row] of live) remove(node, row);
-    } };
+    waterfallDesktop.addEventListener('change', onDesktopChange);
+    waterfall = {
+      list,
+      hasReplacedContent() {
+        return Boolean(list.querySelector('[data-testid="UserCell"], article[tabindex="-1"]'));
+      },
+      dispose() {
+        children.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
+        waterfallDesktop.removeEventListener('change', onDesktopChange);
+        list.classList.remove('BetterX-waterfall');
+        for (const [node, row] of live) remove(node, row);
+      },
+    };
   }
   let longPostFeed = null;
   let longPostSequence = 0;
   function syncLongPostFeed(primary) {
-    if (state.settings.foldLongPosts && isMediaLightboxRoute() && longPostFeed?.primary?.isConnected) return;
+    if (state.settings.foldLongPosts && longPostFeed?.primary?.isConnected
+        && (isMediaLightboxRoute() || (waterfall?.list.isConnected && isWaterfallExcludedRoute()))) return;
     if (!state.settings.foldLongPosts || /\/status\/|^\/compose(?:\/|$)/.test(location.pathname)) primary = null;
     if (primary === longPostFeed?.primary) return;
     if (longPostFeed) { longPostFeed.dispose(); longPostFeed = null; }

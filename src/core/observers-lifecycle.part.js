@@ -116,7 +116,9 @@
       const immediateAdultTargets = new Set();
       const immediateCompactRoots = new Set();
       let needImmediateInlineWhoToFollow = false;
+      let needImmediateWaterfall = false;
       const immediateLayoutActive = Boolean(state.settings.compactMediaLayout || state.settings.hideReposts);
+      const watchImmediateWaterfall = Boolean(state.settings.layoutMasonry && layoutEnhancementsActive() && !waterfall?.list.isConnected);
       for (const mutation of mutations) {
         const mutationElement = mutation.target instanceof HTMLElement
           ? mutation.target
@@ -193,6 +195,12 @@
           harvestFollowingControlsFromRoot(node);
           pendingRoots.add(node);
           if (immediateLayoutActive && !isBetterXAuthorLinksNode(node)) immediateCompactRoots.add(node);
+          if (watchImmediateWaterfall && !needImmediateWaterfall && (node.closest?.('main') || node.matches?.('main'))) {
+            if (node.matches?.('ul, li, [data-testid="cellInnerDiv"], article')
+                || node.querySelector?.('ul > li > [role="article"] > article, [data-testid="cellInnerDiv"] article[data-testid="tweet"]')) {
+              needImmediateWaterfall = true;
+            }
+          }
           if (adultSpamFilteringEnabled()) immediateAdultRoots.add(node);
         }
         if (immediateLayoutActive && mutation.addedNodes.length && mutation.target instanceof HTMLElement
@@ -235,6 +243,10 @@
           if (outcome.changed) layoutChanged = true;
         }
         if (layoutChanged && anchors) stabilizeAdultSpamScroll(anchors);
+      }
+      if (state.settings.layoutMasonry && layoutEnhancementsActive()) {
+        if (waterfall && !waterfall.list.isConnected) syncWaterfall();
+        if (needImmediateWaterfall && !waterfall?.list.isConnected && !isWaterfallExcludedRoute()) syncWaterfall();
       }
       if (hadRemoval) {
         throttledDisappear();
