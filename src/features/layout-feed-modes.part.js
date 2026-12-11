@@ -2,6 +2,10 @@
   // height to the native scroll range; its content is shifted to the shorter lane.
   // Full-width timeline notices reunite the lanes without moving React-owned nodes.
   const WATERFALL_EXCLUDED_PATH_RE = /(?:\/status\/|^\/(?:compose|notifications|explore)(?:\/|$)|^\/i\/(?:connect_people|trends)(?:\/|$)|^\/i\/lists\/?$|^\/(?!i\/)[^/]+\/lists(?:\/|$)|\/(?:media|followers|following|verified_followers|followers_you_follow|subscribers|members)(?:\/|$))/i;
+  const MEDIA_LIGHTBOX_PATH_RE = /\/status\/\d+\/(?:photo|video)\/\d+(?:\/|$)/i;
+  function isMediaLightboxRoute() {
+    return MEDIA_LIGHTBOX_PATH_RE.test(location.pathname || '');
+  }
   function isWaterfallExcludedRoute() {
     if (WATERFALL_EXCLUDED_PATH_RE.test(location.pathname || '')) return true;
     if (/^\/search(?:\/|$)/i.test(location.pathname || '')) {
@@ -15,8 +19,12 @@
   let waterfall = null;
   let waterfallDesktop = null;
   function syncWaterfall(primary) {
-    const active = state.settings.layoutMasonry && layoutEnhancementsActive()
-      && !isWaterfallExcludedRoute();
+    const enabledLayout = state.settings.layoutMasonry && layoutEnhancementsActive();
+    // 点开帖子图片/视频灯箱时 URL 临时变为 /status/.../photo/1，但底层时间线仍在 DOM 中；保留现有瀑布流避免背景跳动。
+    if (enabledLayout && isMediaLightboxRoute() && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) {
+      return;
+    }
+    const active = enabledLayout && !isWaterfallExcludedRoute();
     if (active && waterfall?.list.isConnected && (!primary || primary.contains(waterfall.list))) return;
     if (waterfall) { waterfall.dispose(); waterfall = null; }
     if (!active) return;
@@ -40,6 +48,7 @@
     let frame = 0, enabled = false, listWidth = 0;
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
     const sizes = new ResizeObserver((entries) => {
+      if (isMediaLightboxRoute()) return;
       let changed = false;
       for (const entry of entries) {
         if (entry.target === list) {
@@ -126,6 +135,7 @@
   let longPostFeed = null;
   let longPostSequence = 0;
   function syncLongPostFeed(primary) {
+    if (state.settings.foldLongPosts && isMediaLightboxRoute() && longPostFeed?.primary?.isConnected) return;
     if (!state.settings.foldLongPosts || /\/status\/|^\/compose(?:\/|$)/.test(location.pathname)) primary = null;
     if (primary === longPostFeed?.primary) return;
     if (longPostFeed) { longPostFeed.dispose(); longPostFeed = null; }

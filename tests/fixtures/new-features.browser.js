@@ -483,7 +483,32 @@
         appFrame.querySelector('#new-whats-new').classList.add('BetterX-whatsnew-hidden');
         assert(document.documentElement.scrollWidth - window.innerWidth <= 1, 'New X manual timelineWidth caused horizontal overflow');
 
-        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true, manualWidthCollapse: true };
+        // Photo lightbox route (/status/<id>/photo/1) must keep background waterfall and compact media stable without jitter
+        api.applySettingsSnapshot({
+          ...api.state.settings,
+          layoutAutoWidth: true,
+          layoutHideLeftbar: false,
+          layoutHideSidebar: true,
+          layoutMasonry: true,
+          compactMediaLayout: true,
+        });
+        api.applyLayoutEnhancements();
+        api.applyCompactMediaLayout(appFrame);
+        await nextFrame();
+        const feedList = appFrame.querySelector('main ul');
+        assert(feedList.classList.contains('BetterX-waterfall'), 'New X waterfall should activate on /home');
+        history.pushState(null, '', '/dev_user/status/950001/photo/1');
+        api.applyLayoutEnhancements();
+        api.applyCompactMediaLayout(appFrame);
+        await nextFrame();
+        assert(feedList.classList.contains('BetterX-waterfall'), 'Opening photo lightbox must not tear down background waterfall');
+        assert(newArticle.querySelector('.BetterX-inline-media-host') && !newArticle.classList.contains('BetterX-compact-media-skip'), 'Opening photo lightbox must not un-compact background timeline card');
+        history.replaceState(null, '', '/home');
+        api.applyLayoutEnhancements();
+        await nextFrame();
+        assert(feedList.classList.contains('BetterX-waterfall'), 'Closing photo lightbox must keep waterfall active');
+
+        return { newLayout: true, compactMedia: true, expandedLink: true, markdownBody: true, dismissWidgets: true, dockHidden: true, manualWidthCollapse: true, lightboxStable: true };
       } finally {
         appFrame.remove();
         if (legacyPrimary && legacyPrimaryParent) legacyPrimaryParent.insertBefore(legacyPrimary, legacyPrimaryNext || null);

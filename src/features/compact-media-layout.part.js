@@ -221,7 +221,11 @@
   }
 
   function isFocalDetailTweet(article) {
-    const detailStatusId = extractStatusIdFromUrl(location.pathname);
+    const pathname = location.pathname || '';
+    if (/\/status\/\d+\/(?:photo|video)\/\d+(?:\/|$)/i.test(pathname)) {
+      return article.getAttribute('tabindex') === '-1' || article.classList.contains('BetterX-compact-media-skip');
+    }
+    const detailStatusId = extractStatusIdFromUrl(pathname);
     if (!detailStatusId) return false;
     if (article.getAttribute('tabindex') === '-1') return true;
     const statusId = extractStatusIdFromUrl(getStatusLink(article));
